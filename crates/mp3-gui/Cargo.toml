@@ -1,0 +1,16 @@
+[package]
+name = "bd-mp3diags"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Native GPUI spreadsheet desktop app for scanning and losslessly cleaning MP3 collections"
+
+[dependencies]
+bd-gui.workspace = true
+bd-mp3-core.workspace = true
+bd-theme.workspace = true
+gpui.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,30 @@
+[workspace]
+members = [
+    "crates/mp3-core",
+    "crates/mp3-cli",
+    "crates/mp3-gui",
+]
+resolver = "3"
+
+[workspace.package]
+version = "0.5.0-dev"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+bd-mp3-core = { version = "=0.5.0-dev", path = "crates/mp3-core" }
+bd-gui = { version = "=0.5.0-dev", path = "../bd-gui" }
+bd-theme = { version = "=0.5.0-dev", path = "../bd-theme" }
+gpui = "=0.3.0"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3.27"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+unused_must_use = "deny"
+missing_docs = "deny"
+
+[profile.dev]
+debug = 0
