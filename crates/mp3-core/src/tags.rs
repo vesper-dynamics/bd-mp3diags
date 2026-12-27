@@ -65,7 +65,16 @@ pub fn parse_tag_at(data: &[u8], offset: usize) -> Option<TagMatch> {
     }
 
     // ID3v1 is valid at EOF (128 bytes) or immediately before another trailing tag.
-    if rem.len() == 128 && rem.starts_with(b"TAG") {
+    if rem.len() >= 128
+        && rem.starts_with(b"TAG")
+        && (rem.len() == 128
+            || rem.get(128..).is_some_and(|after| {
+                after.starts_with(b"TAG")
+                    || after.starts_with(b"ID3")
+                    || after.starts_with(b"APETAGEX")
+                    || crate::mpeg::FrameHeader::parse(after).is_some()
+            }))
+    {
         return Some(TagMatch::Id3v1 { len: 128 });
     }
 
@@ -80,7 +89,13 @@ fn parse_id3v2(rem: &[u8]) -> TagMatch {
     let revision = rem[4];
     let flags = rem[5];
 
-    if !(2..=4).contains(&major) || revision == 0xFF {
+    let valid_flags = match major {
+        2 => flags & 0x3f == 0,
+        3 => flags & 0x1f == 0,
+        4 => flags & 0x0f == 0,
+        _ => false,
+    };
+    if !valid_flags || revision == 0xFF {
         return TagMatch::CorruptId3v2 {
             len: 10.min(rem.len()),
         };
@@ -104,7 +119,12 @@ fn parse_id3v2(rem: &[u8]) -> TagMatch {
 
     let total = 10usize.saturating_add(body_size).saturating_add(footer_len);
     if total > rem.len() {
-        return TagMatch::CorruptId3v2 { len: rem.len() };
+        return TagMatch::CorruptId3v2 { len: 10 };
+    }
+    if footer_len != 0
+        && (rem.get(total - 10..total - 7) != Some(b"3DI") || rem[total - 7..total] != rem[3..10])
+    {
+        return TagMatch::CorruptId3v2 { len: 10 };
     }
 
     TagMatch::Id3v2 {
@@ -132,11 +152,14 @@ fn parse_apev2_len(rem: &[u8]) -> Option<usize> {
         // Standalone footer (32 bytes) — cannot start a forward tag block cleanly.
         return None;
     };
-    if total <= rem.len() {
-        Some(total)
-    } else {
-        None
+    if size < 32 || total > rem.len() {
+        return None;
     }
+    let footer = &rem[total - 32..total];
+    (footer.starts_with(b"APETAGEX")
+        && footer[8..20] == rem[8..20]
+        && u32::from_le_bytes(footer[20..24].try_into().ok()?) & (1 << 29) == 0)
+        .then_some(total)
 }
 
 fn parse_lyrics3_len(rem: &[u8]) -> Option<usize> {
@@ -144,7 +167,14 @@ fn parse_lyrics3_len(rem: &[u8]) -> Option<usize> {
     let limit = rem.len().min(65_536);
     let slice = &rem[..limit];
     if let Some(pos) = find_subslice(slice, b"LYRICS200") {
-        return Some(pos + 9);
+        let digits = slice.get(pos.checked_sub(6)?..pos)?;
+        if digits.iter().all(u8::is_ascii_digit) {
+            let declared = std::str::from_utf8(digits).ok()?.parse::<usize>().ok()?;
+            if declared == pos - 6 {
+                return Some(pos + 9);
+            }
+        }
+        return None;
     }
     if let Some(pos) = find_subslice(slice, b"LYRICSEND") {
         return Some(pos + 9);
@@ -154,4 +184,44 @@ fn parse_lyrics3_len(rem: &[u8]) -> Option<usize> {
 
 fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     haystack.windows(needle.len()).position(|w| w == needle)
+}
+
+/// Recognize standard footer-only APE tags and stacked trailing ID3v1 tags
+/// from the end, before reading MPEG frames. Returned ranges are sorted.
+pub(crate) fn trailing_tags(data: &[u8]) -> Vec<(usize, TagMatch)> {
+    let mut end = data.len();
+    let mut tags = Vec::new();
+    loop {
+        if end >= 128 && data[end - 128..end - 125] == *b"TAG" {
+            end -= 128;
+            tags.push((end, TagMatch::Id3v1 { len: 128 }));
+            continue;
+        }
+        if end >= 32 && data[end - 32..end - 24] == *b"APETAGEX" {
+            let footer = &data[end - 32..end];
+            let version = u32::from_le_bytes(footer[8..12].try_into().unwrap());
+            let size = u32::from_le_bytes(footer[12..16].try_into().unwrap()) as usize;
+            let flags = u32::from_le_bytes(footer[20..24].try_into().unwrap());
+            if !matches!(version, 1000 | 2000) || size < 32 || size > end || flags & (1 << 29) != 0
+            {
+                break;
+            }
+            let mut start = end - size;
+            if flags & (1 << 31) != 0 {
+                let Some(header_start) = start.checked_sub(32) else {
+                    break;
+                };
+                if parse_apev2_len(&data[header_start..end]) != Some(end - header_start) {
+                    break;
+                }
+                start = header_start;
+            }
+            tags.push((start, TagMatch::ApeV2 { len: end - start }));
+            end = start;
+            continue;
+        }
+        break;
+    }
+    tags.reverse();
+    tags
 }

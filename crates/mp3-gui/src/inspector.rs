@@ -30,6 +30,7 @@ pub fn render_inspector(
     };
 
     let plan = plan_clean(report, opts);
+    let strip_plan = plan_clean(report, &CleanOptions::strip_tags_only());
 
     div()
         .h(px(210.))
@@ -82,12 +83,24 @@ pub fn render_inspector(
                         .flex()
                         .items_center()
                         .gap_2()
+                        .when(strip_plan.will_modify && !busy, |d| {
+                            d.child(
+                                button_variant(
+                                    "strip-tags",
+                                    "Preview Strip Tags",
+                                    ButtonVariant::Secondary,
+                                )
+                                .on_click(
+                                    cx.listener(|this, _, _, cx| this.strip_selected_tags(cx)),
+                                ),
+                            )
+                        })
                         .when(plan.will_modify && !busy, |d| {
                             d.child(
                                 button_variant(
                                     "clean-selected",
                                     format!(
-                                        "Clean Selected (-{})",
+                                        "Preview Repair (-{})",
                                         format_bytes(plan.bytes_removed)
                                     ),
                                     ButtonVariant::Primary,
@@ -110,7 +123,8 @@ pub fn render_inspector(
                 .flex()
                 .flex_col()
                 .gap_1()
-                .overflow_hidden()
+                .id("diagnostics-scroll")
+                .overflow_y_scroll()
                 .children(if report.diagnostics.is_empty() {
                     vec![
                         div()
@@ -123,7 +137,6 @@ pub fn render_inspector(
                     report
                         .diagnostics
                         .iter()
-                        .take(5)
                         .enumerate()
                         .map(|(idx, diag)| {
                             let ink = match diag.severity {
@@ -157,43 +170,35 @@ pub fn render_inspector(
         )
 }
 
-fn render_segment_strip(report: &FileReport) -> Div {
+fn render_segment_strip(report: &FileReport) -> impl IntoElement {
     div()
         .flex()
         .items_center()
         .gap_1()
-        .overflow_hidden()
-        .children(
-            report
-                .segments
-                .iter()
-                .take(12)
-                .enumerate()
-                .map(|(idx, seg)| {
-                    let border_role = match seg.kind {
-                        SegmentKind::NullStream
-                        | SegmentKind::UnknownStream
-                        | SegmentKind::TruncatedFrame
-                        | SegmentKind::CorruptId3v2 => Role::Error,
-                        SegmentKind::XingHeader { .. } | SegmentKind::VbriHeader { .. } => {
-                            Role::Accent
-                        }
-                        SegmentKind::MpegAudio { .. } => Role::Success,
-                        _ => Role::Border,
-                    };
-                    let tip = tip_for_segment(&seg.kind);
-                    div()
-                        .id(("seg-pill", idx))
-                        .px_2()
-                        .py(px(2.))
-                        .rounded_sm()
-                        .bg(bd_gui::canvas_bg())
-                        .border_1()
-                        .border_color(color(border_role))
-                        .text_size(px(11.))
-                        .text_color(color(Role::Body))
-                        .tooltip(move |_, cx| tip_view(tip, cx))
-                        .child(format!("{} ({})", seg.label(), format_bytes(seg.len)))
-                }),
-        )
+        .id("segments-scroll")
+        .overflow_x_scroll()
+        .children(report.segments.iter().enumerate().map(|(idx, seg)| {
+            let border_role = match seg.kind {
+                SegmentKind::NullStream
+                | SegmentKind::UnknownStream
+                | SegmentKind::TruncatedFrame
+                | SegmentKind::CorruptId3v2 => Role::Error,
+                SegmentKind::XingHeader { .. } | SegmentKind::VbriHeader { .. } => Role::Accent,
+                SegmentKind::MpegAudio { .. } => Role::Success,
+                _ => Role::Border,
+            };
+            let tip = tip_for_segment(&seg.kind);
+            div()
+                .id(("seg-pill", idx))
+                .px_2()
+                .py(px(2.))
+                .rounded_sm()
+                .bg(bd_gui::canvas_bg())
+                .border_1()
+                .border_color(color(border_role))
+                .text_size(px(11.))
+                .text_color(color(Role::Body))
+                .tooltip(move |_, cx| tip_view(tip, cx))
+                .child(format!("{} ({})", seg.label(), format_bytes(seg.len)))
+        }))
 }

@@ -118,9 +118,13 @@ impl FrameHeader {
         };
 
         let frame_len = match layer {
-            MpegLayer::Layer1 => (((12 * (bitrate_kbps * 1000)) / sample_rate_hz) + pad_bytes) * 4,
+            MpegLayer::Layer1 => ((12 * (bitrate_kbps * 1000)) / sample_rate_hz) * 4 + pad_bytes,
             MpegLayer::Layer2 | MpegLayer::Layer3 => {
-                let coeff = if version == MpegVersion::V1 { 144 } else { 72 };
+                let coeff = if layer == MpegLayer::Layer2 || version == MpegVersion::V1 {
+                    144
+                } else {
+                    72
+                };
                 ((coeff * (bitrate_kbps * 1000)) / sample_rate_hz) + pad_bytes
             }
         } as usize;
@@ -203,8 +207,27 @@ pub fn is_valid_sync_start(data: &[u8], offset: usize, min_frames: usize) -> Opt
             return Some(first);
         }
         let next = data.get(pos..pos + 4).and_then(FrameHeader::parse)?;
-        if !first.compatible_with(&next) || pos + next.frame_len > data.len() {
+        if !first.compatible_with(&next) {
+            // A valid stream can change format at a frame boundary. Require
+            // a complete next frame plus independent sync evidence.
+            let next_end = pos.checked_add(next.frame_len)?;
+            if next_end == data.len()
+                || (next_end < data.len()
+                    && (crate::tags::starts_known_tag(data, next_end)
+                        || data
+                            .get(next_end..next_end + 4)
+                            .and_then(FrameHeader::parse)
+                            .is_some_and(|following| {
+                                next.compatible_with(&following)
+                                    && next_end + following.frame_len <= data.len()
+                            })))
+            {
+                return Some(first);
+            }
             return None;
+        }
+        if pos + next.frame_len > data.len() {
+            return Some(first);
         }
         pos += next.frame_len;
         matched += 1;

@@ -10,5 +10,8 @@ description = "Headless CLI for scanning and losslessly cleaning MP3 collections
 bd-mp3-core.workspace = true
 serde_json.workspace = true
 
+[dev-dependencies]
+tempfile.workspace = true
+
 [lints]
 workspace = true

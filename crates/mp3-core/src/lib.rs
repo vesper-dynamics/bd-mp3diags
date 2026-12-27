@@ -7,6 +7,8 @@
 
 pub mod batch;
 pub mod cleaner;
+mod diagnostics;
+mod id3_frames;
 pub mod model;
 pub mod mpeg;
 pub mod scanner;

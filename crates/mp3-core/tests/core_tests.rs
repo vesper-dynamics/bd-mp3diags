@@ -33,7 +33,7 @@ fn make_id3v2(payload_len: usize) -> Vec<u8> {
     tag.push(((payload_len >> 14) & 0x7F) as u8);
     tag.push(((payload_len >> 7) & 0x7F) as u8);
     tag.push((payload_len & 0x7F) as u8);
-    tag.resize(10 + payload_len, b'A');
+    tag.resize(10 + payload_len, 0); // valid ID3 padding, not opaque malformed frames
     tag
 }
 

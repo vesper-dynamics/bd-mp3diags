@@ -2,7 +2,9 @@
 
 use crate::app::Mp3DiagsView;
 use crate::state::{SortColumn, SortDir, format_bytes, format_duration, row_status_label};
-use crate::tooltip::{TIP_JUNK, TIP_NULL, TIP_TAGS, TIP_TRUNC, TIP_VBR, TipCopy, tip_view};
+use crate::tooltip::{
+    TIP_AUDIO, TIP_JUNK, TIP_NULL, TIP_TAGS, TIP_TRUNC, TIP_VBR, TipCopy, tip_view,
+};
 use bd_gui::{Role, color};
 use bd_mp3_core::{FileRow, IssueFlags};
 use gpui::{
@@ -67,6 +69,7 @@ pub fn render_header(
         .child(fixed_header_cell("hdr-vbr", "VBR", 44., TIP_VBR))
         .child(fixed_header_cell("hdr-trunc", "TRUNC", 50., TIP_TRUNC))
         .child(fixed_header_cell("hdr-tags", "TAGS", 46., TIP_TAGS))
+        .child(fixed_header_cell("hdr-audio", "AUDIO", 50., TIP_AUDIO))
         .child(sort_header_cell(
             "hdr-junk",
             format!("REMOVABLE{}", arrow(SortColumn::JunkBytes)),
@@ -231,6 +234,14 @@ fn render_row(vis_idx: usize, row: &FileRow, selected: bool, striped: bool) -> g
             false,
             46.,
             TIP_TAGS,
+        ))
+        .child(flag_cell(
+            vis_idx,
+            5,
+            row.flags.contains(IssueFlags::AUDIO_ISSUE),
+            false,
+            50.,
+            TIP_AUDIO,
         ))
         // Removable bytes
         .child(

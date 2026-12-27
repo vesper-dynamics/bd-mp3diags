@@ -10,7 +10,8 @@
 
 ## Planned next
 
-- Native folder picker dialog integration (XDG Desktop Portal) alongside path entry.
+- Physical desktop verification of folder picker, preview, Apply and Cancel.
+- Expand [remaining diagnostic coverage](docs/parity.md) without adding tag editing or automatic writes.
 - Persistent scan cache (mtime + size) so re-opening a 50,000-file library is instantaneous.
 - LAME CRC verification and ReplayGain tag inspection.
 - Export diagnostic reports to CSV/JSON from the GUI.

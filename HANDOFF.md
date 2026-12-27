@@ -1,19 +1,19 @@
 # Handoff & Verification Record
 
-**Status:** `0.5.0-dev` · Verified on Linux (`Rust 1.100.1`, edition `2024`).
+**Status:** `0.5.0-dev` · Linux · Rust 1.100.1
 
-## Verification run
+## 2026-12-26 · Structural diagnostics and explicit repair
 
-Executed `./scripts/check` (offline with `CARGO_NET_OFFLINE=true`):
+The Rust independent implementation now recognizes mixed MPEG formats, channel/CRC protection changes, misplaced/malformed VBR metadata, byte-count mismatches, footer-only APEv2, duplicate/misplaced metadata and malformed ID3v2 frame/picture envelopes. Corrected MPEG Layer I padding and MPEG2 Layer II frame length. Ordinary repair preserves nonidentical metadata, encoder extensions and ambiguous streams. Explicit tag stripping removes recognized tag containers (including cover art) only, preserving MPEG audio and playback metadata.
 
-- `cargo fmt --all --check` — pass
-- `cargo clippy --workspace --locked --all-targets -- -D warnings` — pass (zero warnings, `#![forbid(unsafe_code)]`, `#![deny(missing_docs)]`)
-- `cargo test --workspace --locked` — pass (8/8 tests: CBR clean verification, null/unknown/truncated detection & stripping, VBR `Xing` header synthesis, duplicate ID3v2 removal, atomic write + `.bak` backup, 200-file parallel scan & clean, GUI state filtering/sorting/formatting)
-- `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --locked --no-deps` — pass
-- `cargo run --locked -p bd-mp3diags-cli -- --help` — pass
-- `cargo run --locked -p bd-mp3diags -- --help` — pass
+Scan/inspect are read-only. CLI `clean` and `strip-tags` are read-only previews without `--apply`; desktop previews freeze exact selected or filtered paths before Apply. Changing filters, selection or backup settings cancels the preview. Defaults preserve backups and reject a backup collision. The cleaner compares recognized audio, retained metadata and unmodified playback header bytes before atomic replacement, then checks source bytes again. It cannot provide exclusive locking against concurrent editors between the last check and rename.
 
-## Known gaps / next steps
+## Verification
 
-- Interactive Wayland/X11 window visual verification should be run on a live desktop session with `(cd bd-mp3diags && cargo run --locked -p bd-mp3diags -- /path/to/music)`.
-- Native OS folder picker dialog (XDG Desktop Portal) is planned; for now, pass a folder on the command line or click the path input bar in the toolbar.
+`CARGO_NET_OFFLINE=true ./scripts/check` passed formatting, strict Clippy, 20 tests, rustdoc and both executable help checks. Tests exercise mixed streams, trailer preservation, malformed tags, VBR counts/encoder preservation, exact byte preservation, backup collisions, explicit CLI and GUI state gates, and a synthetic 200-file collection.
+
+Additional disposable encoder smoke checks: FFmpeg/libmp3lame generated CBR silence, VBR white noise and VBR with a synthetic one-pixel PNG cover. CBR and VBR reported clean; preview kept the source unchanged, explicit repair reproduced the original CBR file byte-for-byte, and explicit tag stripping left the encoded audio and Xing header byte-identical. FFmpeg decoded the results without errors. No user music was read or modified.
+
+## Remaining
+
+No physical Wayland/X11 GUI test in this pass. No fresh large-library measurements. See [parity.md](docs/parity.md) for remaining C++ feature coverage and limitations.

@@ -15,7 +15,9 @@ bd-mp3diags-cli — pure-Rust MP3 structural scanner and lossless cleaner
 USAGE:
   bd-mp3diags-cli scan <PATH> [--issues-only] [--json]
   bd-mp3diags-cli inspect <FILE> [--json]
-  bd-mp3diags-cli clean <PATH> [--dry-run] [--no-backup] [--no-rebuild-vbr]
+  bd-mp3diags-cli clean <PATH> [--dry-run | --apply] [--no-backup] [--no-rebuild-vbr]
+  bd-mp3diags-cli strip-tags <PATH> [--dry-run | --apply] [--no-backup]
+  (clean and strip-tags preview by default; only --apply writes files)
   bd-mp3diags-cli --help";
 
 fn main() -> ExitCode {
@@ -28,7 +30,8 @@ fn main() -> ExitCode {
     let result = match args[0].as_str() {
         "scan" => cmd_scan(&args[1..]),
         "inspect" => cmd_inspect(&args[1..]),
-        "clean" => cmd_clean(&args[1..]),
+        "clean" => cmd_clean(&args[1..], false),
+        "strip-tags" => cmd_clean(&args[1..], true),
         other => Err(format!("Unknown subcommand: {other}\n\n{USAGE}")),
     };
 
@@ -69,10 +72,13 @@ fn cmd_scan(args: &[String]) -> Result<(), String> {
     rows.sort_by(|a, b| a.path.cmp(&b.path));
 
     let total = rows.len();
-    let flagged = rows.iter().filter(|r| !r.flags.is_clean()).count();
+    let flagged = rows
+        .iter()
+        .filter(|r| !r.flags.is_clean() || r.error_text.is_some())
+        .count();
     let shown: Vec<_> = rows
         .into_iter()
-        .filter(|r| !issues_only || !r.flags.is_clean())
+        .filter(|r| !issues_only || !r.flags.is_clean() || r.error_text.is_some())
         .collect();
 
     if as_json {
@@ -82,8 +88,8 @@ fn cmd_scan(args: &[String]) -> Result<(), String> {
     }
 
     println!(
-        "{:<7} {:<4} {:<4} {:<4} {:<5} {:<4} {:>9}  FILE",
-        "STATUS", "NULL", "JUNK", "VBR", "TRUNC", "TAGS", "JUNK_B"
+        "{:<7} {:<4} {:<4} {:<4} {:<5} {:<4} {:<5} {:>9}  FILE",
+        "STATUS", "NULL", "JUNK", "VBR", "TRUNC", "TAGS", "AUDIO", "JUNK_B"
     );
     for row in &shown {
         let status = if row.error_text.is_some() {
@@ -95,13 +101,14 @@ fn cmd_scan(args: &[String]) -> Result<(), String> {
         };
         let mark = |bit: u16| if row.flags.contains(bit) { "X" } else { "-" };
         println!(
-            "{:<7} {:<4} {:<4} {:<4} {:<5} {:<4} {:>9}  {}",
+            "{:<7} {:<4} {:<4} {:<4} {:<5} {:<4} {:<5} {:>9}  {}",
             status,
             mark(IssueFlags::NULL_STREAM),
             mark(IssueFlags::UNKNOWN_STREAM),
             mark(IssueFlags::VBR_ISSUE),
             mark(IssueFlags::TRUNCATED_FRAME),
             mark(IssueFlags::TAG_ISSUE),
+            mark(IssueFlags::AUDIO_ISSUE),
             row.junk_bytes,
             row.path.display(),
         );
@@ -162,14 +169,20 @@ fn cmd_inspect(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-fn cmd_clean(args: &[String]) -> Result<(), String> {
+fn cmd_clean(args: &[String], strip_tags: bool) -> Result<(), String> {
     let mut path: Option<PathBuf> = None;
-    let mut dry_run = false;
-    let mut opts = CleanOptions::default();
+    let mut explicit_preview = false;
+    let mut apply = false;
+    let mut opts = if strip_tags {
+        CleanOptions::strip_tags_only()
+    } else {
+        CleanOptions::default()
+    };
 
     for arg in args {
         match arg.as_str() {
-            "--dry-run" => dry_run = true,
+            "--dry-run" => explicit_preview = true,
+            "--apply" => apply = true,
             "--no-backup" => opts.keep_backup = false,
             "--backup" => opts.keep_backup = true,
             "--no-rebuild-vbr" => opts.rebuild_vbr_header = false,
@@ -179,6 +192,9 @@ fn cmd_clean(args: &[String]) -> Result<(), String> {
         }
     }
 
+    if apply && explicit_preview {
+        return Err("Choose either --apply or --dry-run".into());
+    }
     let target = path.ok_or_else(|| "Missing <PATH> for clean".to_string())?;
     let files = collect_mp3_paths(&target);
     if files.is_empty() {
@@ -186,24 +202,28 @@ fn cmd_clean(args: &[String]) -> Result<(), String> {
         return Ok(());
     }
 
-    if dry_run {
+    if !apply {
         let mut would_modify = 0usize;
         let mut total_bytes = 0u64;
         for file in &files {
-            if let Ok(report) = scan_file(file) {
-                let plan = plan_clean(&report, &opts);
-                if plan.will_modify {
-                    would_modify += 1;
-                    total_bytes += plan.bytes_removed;
-                    println!("{}", file.display());
-                    for act in &plan.actions {
-                        println!("  - {act}");
-                    }
+            let report = scan_file(file).map_err(|e| format!("{}: {e}", file.display()))?;
+            let plan = plan_clean(&report, &opts);
+            if plan.will_modify {
+                would_modify += 1;
+                total_bytes += plan.bytes_removed;
+            }
+            if !plan.actions.is_empty() || !report.is_clean() {
+                println!("{}", file.display());
+                for act in &plan.actions {
+                    println!("  - {act}");
+                }
+                for diag in report.diagnostics.iter().filter(|d| !d.fixable) {
+                    println!("  - Manual: {}", diag.message);
                 }
             }
         }
         println!(
-            "\nDry run: {would_modify}/{} file(s) would be cleaned ({total_bytes} junk bytes removed).",
+            "\nDry run: {would_modify}/{} file(s) would be cleaned ({total_bytes} bytes removed).",
             files.len()
         );
         return Ok(());
@@ -220,7 +240,14 @@ fn cmd_clean(args: &[String]) -> Result<(), String> {
                 res.after_report.is_clean()
             );
         } else {
-            println!("No changes needed for {}", files[0].display());
+            if res.after_report.is_clean() {
+                println!("No changes needed for {}", files[0].display());
+            } else {
+                println!(
+                    "No automatic changes applied to {}; review remaining diagnostics.",
+                    files[0].display()
+                );
+            }
         }
         return Ok(());
     }
@@ -230,5 +257,8 @@ fn cmd_clean(args: &[String]) -> Result<(), String> {
         "Cleaned {}/{} file(s); net bytes saved: {}; failed: {}.",
         summary.modified, summary.attempted, summary.bytes_saved, summary.failed
     );
+    if summary.failed > 0 {
+        return Err("One or more repairs failed".into());
+    }
     Ok(())
 }

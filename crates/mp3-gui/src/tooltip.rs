@@ -76,7 +76,7 @@ pub const TIP_JUNK: TipCopy = TipCopy {
 pub const TIP_VBR: TipCopy = TipCopy {
     title: "VBR Header Issue (Xing / VBRI)",
     body: "Variable-bitrate MP3 is missing its Xing/VBRI header or reports the wrong frame count, causing inaccurate track duration and broken seeking in players.",
-    action: "Lossless fix: rebuilds an accurate Xing header and seek table from the real frames.",
+    action: "Repairs simple Xing/Info headers; preserves encoder-specific metadata for manual review.",
 };
 
 /// Tooltip for the `TRUNC` column (truncated MPEG audio frames).
@@ -90,7 +90,14 @@ pub const TIP_TRUNC: TipCopy = TipCopy {
 pub const TIP_TAGS: TipCopy = TipCopy {
     title: "Duplicate or Corrupt Tag Container",
     body: "Multiple stacked ID3v2 headers or a malformed/truncated ID3v2 container that can confuse players and taggers.",
-    action: "Lossless fix: keeps the first valid ID3v2 tag and drops duplicate or corrupt containers.",
+    action: "Removes identical ID3v2 duplicates only; corrupt or differing metadata requires review.",
+};
+
+/// Tooltip for structural MPEG audio issues.
+pub const TIP_AUDIO: TipCopy = TipCopy {
+    title: "MPEG Audio Structure",
+    body: "Split streams, format or channel changes, uncertain audio boundaries, or missing audio.",
+    action: "Inspect diagnostics; uncertain or mixed streams are not automatically cleaned.",
 };
 
 /// Plain-English tooltip copy for a specific [`IssueKind`].
@@ -101,11 +108,33 @@ pub const fn tip_for_issue(kind: IssueKind) -> TipCopy {
         IssueKind::UnknownStream => TIP_JUNK,
         IssueKind::TruncatedFrame => TIP_TRUNC,
         IssueKind::MissingVbrHeader | IssueKind::MismatchedVbrHeader => TIP_VBR,
-        IssueKind::DuplicateId3v2 | IssueKind::CorruptId3v2 => TIP_TAGS,
+        IssueKind::DuplicateId3v2 | IssueKind::CorruptId3v2 | IssueKind::Id3FrameIssue => TIP_TAGS,
         IssueKind::BrokenAudioStream => TipCopy {
             title: "Split Audio Stream",
             body: "MPEG audio frames are split into multiple disjoint runs separated by junk or null bytes.",
             action: "Lossless fix: stripping the intervening junk rejoins the audio stream.",
+        },
+        IssueKind::MixedAudioFormat
+        | IssueKind::ChannelModeChanged
+        | IssueKind::CrcProtectionChanged => TipCopy {
+            title: "MPEG Format Variation",
+            body: "MPEG frame version, layer, sample rate, channel mode or CRC protection differs within the audio.",
+            action: "Manual review recommended; no audio is re-encoded.",
+        },
+        IssueKind::MisplacedVbrHeader => TipCopy {
+            title: "Misplaced VBR Header",
+            body: "A later or additional Xing/Info/VBRI frame may indicate joined streams.",
+            action: "Automatic repair blocked to preserve the original file.",
+        },
+        IssueKind::AmbiguousData => TipCopy {
+            title: "Unconfirmed Audio or Metadata",
+            body: "Bytes resemble audio or metadata but cannot be safely classified.",
+            action: "Automatic repair blocked to avoid deleting recoverable data.",
+        },
+        IssueKind::DuplicateMetadata | IssueKind::MisplacedMetadata => TipCopy {
+            title: "Metadata Layout",
+            body: "A tag is repeated or appears in an unexpected location.",
+            action: "Preserved for manual review.",
         },
         IssueKind::NoAudioFrames => TipCopy {
             title: "No Valid Audio Frames",

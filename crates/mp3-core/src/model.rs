@@ -110,12 +110,28 @@ pub enum IssueKind {
     MissingVbrHeader,
     /// `Xing` or `VBRI` header frame/byte counts do not match actual audio frames.
     MismatchedVbrHeader,
+    /// Invalid internal ID3v2 frame envelope or text encoding.
+    Id3FrameIssue,
     /// More than one ID3v2 tag container found in the file.
     DuplicateId3v2,
     /// Corrupted or truncated ID3v2 tag container.
     CorruptId3v2,
     /// Multiple disjoint MPEG audio runs separated by non-audio data.
     BrokenAudioStream,
+    /// MPEG version, layer, or sample rate changes between valid runs.
+    MixedAudioFormat,
+    /// MPEG channel mode changes within the audio.
+    ChannelModeChanged,
+    /// CRC protection changes between MPEG frames.
+    CrcProtectionChanged,
+    /// More than one VBR metadata frame or a VBR header after audio.
+    MisplacedVbrHeader,
+    /// Data resembles an unsupported or unconfirmed audio frame or metadata tag.
+    AmbiguousData,
+    /// ID3v1, APEv2, or Lyrics3 appears more than once.
+    DuplicateMetadata,
+    /// ID3v2 appears after audio, or a footer-style tag precedes audio.
+    MisplacedMetadata,
     /// File contains no valid MPEG audio frames at all.
     NoAudioFrames,
 }
@@ -150,9 +166,20 @@ impl IssueFlags {
             IssueKind::NullStream => Self::NULL_STREAM,
             IssueKind::UnknownStream => Self::UNKNOWN_STREAM,
             IssueKind::TruncatedFrame => Self::TRUNCATED_FRAME,
-            IssueKind::MissingVbrHeader | IssueKind::MismatchedVbrHeader => Self::VBR_ISSUE,
-            IssueKind::DuplicateId3v2 | IssueKind::CorruptId3v2 => Self::TAG_ISSUE,
-            IssueKind::BrokenAudioStream | IssueKind::NoAudioFrames => Self::AUDIO_ISSUE,
+            IssueKind::MissingVbrHeader
+            | IssueKind::MismatchedVbrHeader
+            | IssueKind::MisplacedVbrHeader => Self::VBR_ISSUE,
+            IssueKind::Id3FrameIssue
+            | IssueKind::DuplicateId3v2
+            | IssueKind::CorruptId3v2
+            | IssueKind::DuplicateMetadata
+            | IssueKind::MisplacedMetadata => Self::TAG_ISSUE,
+            IssueKind::BrokenAudioStream
+            | IssueKind::NoAudioFrames
+            | IssueKind::MixedAudioFormat
+            | IssueKind::ChannelModeChanged
+            | IssueKind::CrcProtectionChanged
+            | IssueKind::AmbiguousData => Self::AUDIO_ISSUE,
         };
     }
 
@@ -240,7 +267,23 @@ impl FileReport {
     /// Returns `true` if at least one diagnostic can be auto-fixed losslessly.
     #[must_use]
     pub fn has_fixable_issues(&self) -> bool {
-        self.diagnostics.iter().any(|d| d.fixable)
+        !self.requires_manual_review() && self.diagnostics.iter().any(|d| d.fixable)
+    }
+
+    /// True when ambiguous structure makes automatic cleanup unsafe.
+    #[must_use]
+    pub fn requires_manual_review(&self) -> bool {
+        self.diagnostics.iter().any(|d| {
+            matches!(
+                d.kind,
+                IssueKind::NoAudioFrames
+                    | IssueKind::MixedAudioFormat
+                    | IssueKind::MisplacedVbrHeader
+                    | IssueKind::AmbiguousData
+                    | IssueKind::CorruptId3v2
+                    | IssueKind::Id3FrameIssue
+            )
+        })
     }
 
     /// Highest severity present, or `None` if clean.
@@ -258,8 +301,16 @@ impl FileReport {
             folder,
             file_size: self.file_size,
             flags: self.flags,
-            issue_count: self.diagnostics.len() as u16,
-            fixable_count: self.diagnostics.iter().filter(|d| d.fixable).count() as u16,
+            issue_count: self.diagnostics.len().min(u16::MAX as usize) as u16,
+            fixable_count: if self.requires_manual_review() {
+                0
+            } else {
+                self.diagnostics
+                    .iter()
+                    .filter(|d| d.fixable)
+                    .count()
+                    .min(u16::MAX as usize) as u16
+            },
             max_severity: self.max_severity(),
             junk_bytes: self.junk_bytes,
             avg_bitrate_kbps: self.audio.avg_bitrate_kbps,

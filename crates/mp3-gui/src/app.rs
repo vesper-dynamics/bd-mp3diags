@@ -7,9 +7,7 @@ use crate::tooltip::{TipCopy, tip_view};
 use bd_gui::{
     ButtonVariant, Role, button_variant, color, drag_spacer, pill, segmented_track, titlebar_shell,
 };
-use bd_mp3_core::{
-    ScanEvent, ScanHandle, apply_clean, clean_paths_parallel, scan_file, spawn_directory_scan,
-};
+use bd_mp3_core::{ScanEvent, ScanHandle, clean_paths_parallel, scan_file, spawn_directory_scan};
 use gpui::{
     Context, Decorations, FocusHandle, FontWeight, KeyDownEvent, MouseButton, PathPromptOptions,
     SharedString, UniformListScrollHandle, Window, div, prelude::*, px,
@@ -79,6 +77,9 @@ impl Mp3DiagsView {
 
     /// Start a bounded parallel scan of `self.state.root_path`.
     pub fn start_scan(&mut self, cx: &mut Context<Self>) {
+        if self.state.cleaning {
+            return;
+        }
         let trimmed = self.state.root_path.trim().to_string();
         if trimmed.is_empty() {
             self.state.status_message = "Enter a music directory path first.".to_string();
@@ -151,6 +152,7 @@ impl Mp3DiagsView {
     /// Select a spreadsheet row and load its full binary segment report on demand.
     pub fn select_row(&mut self, row_idx: usize, cx: &mut Context<Self>) {
         self.active_field = ActiveField::None;
+        self.state.pending_repair = None;
         self.state.selected_row = Some(row_idx);
         if let Some(row) = self.state.rows.get(row_idx) {
             self.state.selected_report = scan_file(&row.path).ok();
@@ -158,48 +160,32 @@ impl Mp3DiagsView {
         cx.notify();
     }
 
-    /// Losslessly clean the currently selected file.
+    /// Preview a repair of the selected file without writing.
     pub fn clean_selected(&mut self, cx: &mut Context<Self>) {
-        let Some(row_idx) = self.state.selected_row else {
-            return;
-        };
-        let Some(path) = self.state.rows.get(row_idx).map(|r| r.path.clone()) else {
-            return;
-        };
-        match apply_clean(&path, &self.state.clean_opts) {
-            Ok(res) => {
-                let saved = res.original_size.saturating_sub(res.new_size);
-                self.state.update_row_after_clean(row_idx, res.after_report);
-                self.state.status_message = if res.modified {
-                    format!(
-                        "Cleaned {} (removed {}).",
-                        path.file_name().and_then(|s| s.to_str()).unwrap_or("file"),
-                        format_bytes(saved)
-                    )
-                } else {
-                    "No changes needed.".to_string()
-                };
-            }
-            Err(err) => {
-                self.state.status_message = format!("Clean failed: {err}");
-            }
-        }
+        self.state.preview_repair(true);
         cx.notify();
     }
 
-    /// Clean every flagged file in the current collection in parallel on a background thread.
+    /// Preview only the visible fixable rows without writing.
     pub fn clean_all_flagged(&mut self, cx: &mut Context<Self>) {
-        if self.state.cleaning || self.state.scanning {
+        self.state.preview_repair(false);
+        cx.notify();
+    }
+
+    /// Preview removal of recognized file-level tags from the selected file.
+    pub fn strip_selected_tags(&mut self, cx: &mut Context<Self>) {
+        self.state.preview_strip_tags();
+        cx.notify();
+    }
+
+    /// Explicit Apply consumes the preview and only writes to the frozen paths.
+    pub fn apply_repair(&mut self, cx: &mut Context<Self>) {
+        let Some(pending) = self.state.take_repair() else {
             return;
-        }
-        let targets = self.state.fixable_paths();
-        if targets.is_empty() {
-            self.state.status_message = "No fixable files in the current scan.".to_string();
-            cx.notify();
-            return;
-        }
+        };
+        let targets = pending.paths;
         let count = targets.len();
-        let opts = self.state.clean_opts;
+        let opts = pending.options;
         self.state.cleaning = true;
         self.state.status_message = format!("Cleaning {count} flagged MP3 files...");
         cx.notify();
@@ -256,6 +242,7 @@ impl Mp3DiagsView {
                 }
                 "backspace" => match self.active_field {
                     ActiveField::Path => {
+                        self.state.pending_repair = None;
                         self.state.root_path.pop();
                     }
                     ActiveField::Search => {
@@ -270,7 +257,10 @@ impl Mp3DiagsView {
                         && !event.keystroke.modifiers.platform
                     {
                         match self.active_field {
-                            ActiveField::Path => self.state.root_path.push_str(ch),
+                            ActiveField::Path => {
+                                self.state.pending_repair = None;
+                                self.state.root_path.push_str(ch);
+                            }
                             ActiveField::Search => {
                                 self.state.search_query.push_str(ch);
                                 self.state.rebuild_visible();
@@ -285,6 +275,10 @@ impl Mp3DiagsView {
         }
 
         match key {
+            "escape" => {
+                self.state.pending_repair = None;
+                cx.notify();
+            }
             "up" | "k" => {
                 if let Some(idx) = self.state.move_selection(-1) {
                     self.select_row(idx, cx);
@@ -311,6 +305,7 @@ impl Mp3DiagsView {
 
     fn render_toolbar(&mut self, cx: &mut Context<Self>) -> gpui::Div {
         let flagged = self.state.flagged_count();
+        let fixable = self.state.fixable_count();
         let total = self.state.rows.len();
         let clean = total.saturating_sub(flagged);
         let busy = self.state.scanning || self.state.cleaning;
@@ -495,15 +490,16 @@ impl Mp3DiagsView {
                             ButtonVariant::Secondary,
                         )
                         .on_click(cx.listener(|this, _, _, cx| {
+                            this.state.pending_repair = None;
                             this.state.clean_opts.keep_backup = !this.state.clean_opts.keep_backup;
                             cx.notify();
                         })),
                     )
-                    .when(flagged > 0 && !busy, |d| {
+                    .when(fixable > 0 && !busy, |d| {
                         d.child(
                             button_variant(
                                 "btn-clean-all",
-                                format!("Clean All ({flagged})"),
+                                format!("Preview Visible ({fixable})"),
                                 ButtonVariant::Danger,
                             )
                             .on_click(cx.listener(|this, _, _, cx| {
@@ -608,6 +604,41 @@ impl gpui::Render for Mp3DiagsView {
             .child(self.render_titlebar(window, cx))
             // Toolbar
             .child(self.render_toolbar(cx))
+            .when_some(self.state.pending_repair.as_ref(), |d, pending| {
+                d.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .px_3()
+                        .py_2()
+                        .bg(color(Role::Raised))
+                        .child(div().flex_1().text_size(px(12.)).child(format!(
+                            "Repair preview: {} Backup: {}.",
+                            pending.summary,
+                            if pending.options.keep_backup {
+                                "ON"
+                            } else {
+                                "OFF"
+                            }
+                        )))
+                        .child(
+                            button_variant(
+                                "apply-prepared",
+                                format!("Apply to {} file(s)", pending.paths.len()),
+                                ButtonVariant::Danger,
+                            )
+                            .on_click(cx.listener(|this, _, _, cx| this.apply_repair(cx))),
+                        )
+                        .child(
+                            button_variant("cancel-prepared", "Cancel", ButtonVariant::Secondary)
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.state.pending_repair = None;
+                                    cx.notify();
+                                })),
+                        ),
+                )
+            })
             // Spreadsheet header
             .child(render_header(self.state.sort_col, self.state.sort_dir, cx))
             // Virtualized spreadsheet body
