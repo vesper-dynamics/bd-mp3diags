@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Baby Dragon MP3Diags
+GenericName=MP3 Diagnostics
+Comment=Structural MP3 file scanner and repair tool
+Exec=bd-mp3diags %f
+Icon=org.babydragon.mp3diags
+Terminal=false
+Categories=AudioVideo;Audio;AudioVideoEditing;Utility;
+MimeType=audio/mpeg;inode/directory;
+StartupWMClass=org.babydragon.mp3diags
+Keywords=mp3;audio;diagnostics;repair;scanner;id3;
