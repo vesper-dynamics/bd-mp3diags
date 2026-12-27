@@ -403,11 +403,7 @@ impl AppState {
 
     /// Cycle through Baby Dragon desktop themes.
     pub fn cycle_theme(&mut self) -> bd_gui::DesktopTheme {
-        self.theme = match self.theme {
-            bd_gui::DesktopTheme::Vesper => bd_gui::DesktopTheme::Obsidian,
-            bd_gui::DesktopTheme::Obsidian => bd_gui::DesktopTheme::Dawn,
-            bd_gui::DesktopTheme::Dawn => bd_gui::DesktopTheme::Vesper,
-        };
+        self.theme = self.theme.next();
         self.theme
     }
 }

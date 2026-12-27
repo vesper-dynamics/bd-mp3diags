@@ -476,11 +476,7 @@ impl Mp3DiagsView {
         let client = matches!(window.window_decorations(), Decorations::Client { .. });
         let controls = window.window_controls();
         let maximized = window.is_maximized();
-        let theme_label = match self.state.theme {
-            bd_gui::DesktopTheme::Vesper => "Vesper",
-            bd_gui::DesktopTheme::Obsidian => "Obsidian",
-            bd_gui::DesktopTheme::Dawn => "Dawn",
-        };
+        let theme_label = self.state.theme.label();
 
         let brand = div()
             .flex()

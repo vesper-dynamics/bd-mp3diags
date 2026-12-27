@@ -63,3 +63,5 @@ cargo run --locked -p bd-mp3diags-cli -- strip-tags track.mp3 --apply
 ```
 
 Run `./scripts/check` to execute formatting, Clippy, tests, rustdoc, and CLI/GUI smoke checks.
+
+Click the theme name in the title bar to cycle through all twelve shared Baby Dragon desktop themes.
