@@ -5,31 +5,25 @@ use crate::inspector::render_inspector;
 use crate::state::{AppState, FilterMode, format_bytes};
 use crate::tooltip::{TipCopy, tip_view};
 use bd_gui::{
-    ButtonVariant, Role, button_variant, color, drag_spacer, pill, segmented_track, titlebar_shell,
+    ActionAvailability, ButtonVariant, Role, TextField, action_button, button_variant, color,
+    drag_spacer, keyboard_group, pill, segmented_track, titlebar_shell,
 };
 use bd_mp3_core::{ScanEvent, ScanHandle, clean_paths_parallel, scan_file, spawn_directory_scan};
 use gpui::{
-    Context, Decorations, FocusHandle, FontWeight, KeyDownEvent, MouseButton, PathPromptOptions,
-    SharedString, UniformListScrollHandle, Window, div, prelude::*, px,
+    Context, Decorations, Entity, FocusHandle, Focusable, FontWeight, KeyDownEvent, MouseButton,
+    PathPromptOptions, SharedString, UniformListScrollHandle, Window, div, prelude::*, px,
 };
 use std::path::PathBuf;
 use std::sync::mpsc;
 use std::time::Duration;
-
-/// Active text-input target in the toolbar.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ActiveField {
-    None,
-    Path,
-    Search,
-}
 
 /// Root GPUI entity for `bd-mp3diags`.
 pub struct Mp3DiagsView {
     /// Headless spreadsheet state machine.
     pub state: AppState,
     focus: FocusHandle,
-    active_field: ActiveField,
+    path_field: Entity<TextField>,
+    search_field: Entity<TextField>,
     scroll_handle: UniformListScrollHandle,
     scan_handle: Option<ScanHandle>,
 }
@@ -39,14 +33,49 @@ impl Mp3DiagsView {
     pub fn new(initial_dir: Option<PathBuf>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
+        let requested = initial_dir
+            .as_ref()
+            .map(|p| p.display().to_string())
+            .unwrap_or_default();
+        let path_field = cx.new(|cx| {
+            TextField::new(
+                "Music folder",
+                "Enter music folder path…",
+                requested.clone(),
+                8192,
+                cx,
+            )
+            .unwrap_or_else(|_| {
+                TextField::new("Music folder", "Enter music folder path…", "", 8192, cx)
+                    .expect("empty valid")
+            })
+        });
+        let search_field = cx.new(|cx| {
+            TextField::new("Filter files", "Filter files…", "", 4096, cx).expect("empty valid")
+        });
+        cx.observe(&path_field, |this, _, cx| {
+            this.state.pending_repair = None;
+            cx.notify();
+        })
+        .detach();
+        cx.observe(&search_field, |this, field, cx| {
+            let query = field.read(cx).text().to_owned();
+            if query != this.state.search_query {
+                this.state.search_query = query;
+                this.state.rebuild_visible();
+                cx.notify();
+            }
+        })
+        .detach();
         let mut this = Self {
-            state: AppState::new(initial_dir.clone()),
+            state: AppState::new(None),
             focus,
-            active_field: ActiveField::None,
+            path_field,
+            search_field,
             scroll_handle: UniformListScrollHandle::new(),
             scan_handle: None,
         };
-        if initial_dir.is_some() {
+        if initial_dir.is_some() && !this.path_field.read(cx).text().is_empty() {
             this.start_scan(cx);
         }
         this
@@ -66,9 +95,17 @@ impl Mp3DiagsView {
             {
                 let chosen = dir.display().to_string();
                 let _ = weak.update(cx, |this, cx| {
-                    this.active_field = ActiveField::None;
-                    this.state.root_path = chosen;
-                    this.start_scan(cx);
+                    let accepted = this
+                        .path_field
+                        .update(cx, |field, cx| field.set_text(chosen, cx))
+                        .is_ok();
+                    if accepted {
+                        this.start_scan(cx);
+                    } else {
+                        this.state.status_message =
+                            "Selected path cannot be represented in a single-line field.".into();
+                        cx.notify();
+                    }
                 });
             }
         })
@@ -80,7 +117,18 @@ impl Mp3DiagsView {
         if self.state.cleaning {
             return;
         }
-        let trimmed = self.state.root_path.trim().to_string();
+        let requested = self.path_field.read(cx).text().to_owned();
+        if requested.is_empty() {
+            self.state.status_message = "Enter a music directory path first.".into();
+            cx.notify();
+            return;
+        }
+        self.state.root_path = requested;
+        self.scan_current(cx);
+    }
+
+    fn scan_current(&mut self, cx: &mut Context<Self>) {
+        let trimmed = self.state.root_path.clone();
         if trimmed.is_empty() {
             self.state.status_message = "Enter a music directory path first.".to_string();
             cx.notify();
@@ -150,8 +198,8 @@ impl Mp3DiagsView {
     }
 
     /// Select a spreadsheet row and load its full binary segment report on demand.
-    pub fn select_row(&mut self, row_idx: usize, cx: &mut Context<Self>) {
-        self.active_field = ActiveField::None;
+    pub fn select_row(&mut self, row_idx: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.focus.focus(window, cx);
         self.state.pending_repair = None;
         self.state.selected_row = Some(row_idx);
         if let Some(row) = self.state.rows.get(row_idx) {
@@ -211,7 +259,7 @@ impl Mp3DiagsView {
                             format_bytes(summary.bytes_saved.max(0) as u64),
                             summary.failed
                         );
-                        this.start_scan(cx);
+                        this.scan_current(cx);
                     });
                     break;
                 }
@@ -223,57 +271,34 @@ impl Mp3DiagsView {
     fn handle_key_down(
         &mut self,
         event: &KeyDownEvent,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let key = event.keystroke.key.as_str();
-        if self.active_field != ActiveField::None {
-            match key {
-                "escape" => {
-                    self.active_field = ActiveField::None;
-                }
-                "enter" => {
-                    if self.active_field == ActiveField::Path {
-                        self.active_field = ActiveField::None;
-                        self.start_scan(cx);
-                        return;
-                    }
-                    self.active_field = ActiveField::None;
-                }
-                "backspace" => match self.active_field {
-                    ActiveField::Path => {
-                        self.state.pending_repair = None;
-                        self.state.root_path.pop();
-                    }
-                    ActiveField::Search => {
-                        self.state.search_query.pop();
-                        self.state.rebuild_visible();
-                    }
-                    ActiveField::None => {}
-                },
-                _ => {
-                    if let Some(ref ch) = event.keystroke.key_char
-                        && !event.keystroke.modifiers.control
-                        && !event.keystroke.modifiers.platform
-                    {
-                        match self.active_field {
-                            ActiveField::Path => {
-                                self.state.pending_repair = None;
-                                self.state.root_path.push_str(ch);
-                            }
-                            ActiveField::Search => {
-                                self.state.search_query.push_str(ch);
-                                self.state.rebuild_visible();
-                            }
-                            ActiveField::None => {}
-                        }
-                    }
-                }
+        let path_focused = self.path_field.read(cx).focus_handle(cx).is_focused(window);
+        let search_focused = self
+            .search_field
+            .read(cx)
+            .focus_handle(cx)
+            .is_focused(window);
+        if path_focused || search_focused {
+            // Native text entry and IME own field keys; only an unmodified
+            // Enter in the path field explicitly starts a read-only scan.
+            if key == "enter"
+                && path_focused
+                && !event.keystroke.modifiers.modified()
+                && !self.path_field.read(cx).is_composing()
+            {
+                self.start_scan(cx);
+                window.prevent_default();
+                cx.stop_propagation();
+            } else if key == "escape" {
+                self.state.pending_repair = None;
+                self.focus.focus(window, cx);
+                cx.notify();
             }
-            cx.notify();
             return;
         }
-
         match key {
             "escape" => {
                 self.state.pending_repair = None;
@@ -281,22 +306,22 @@ impl Mp3DiagsView {
             }
             "up" | "k" => {
                 if let Some(idx) = self.state.move_selection(-1) {
-                    self.select_row(idx, cx);
+                    self.select_row(idx, window, cx);
                 }
             }
             "down" | "j" => {
                 if let Some(idx) = self.state.move_selection(1) {
-                    self.select_row(idx, cx);
+                    self.select_row(idx, window, cx);
                 }
             }
             "pageup" => {
                 if let Some(idx) = self.state.move_selection(-20) {
-                    self.select_row(idx, cx);
+                    self.select_row(idx, window, cx);
                 }
             }
             "pagedown" => {
                 if let Some(idx) = self.state.move_selection(20) {
-                    self.select_row(idx, cx);
+                    self.select_row(idx, window, cx);
                 }
             }
             _ => {}
@@ -327,39 +352,7 @@ impl Mp3DiagsView {
                     .items_center()
                     .gap_2()
                     .flex_1()
-                    .child(
-                        div()
-                            .id("path-input")
-                            .flex_1()
-                            .min_w(px(220.))
-                            .max_w(px(440.))
-                            .px_2()
-                            .py(px(4.))
-                            .rounded_md()
-                            .bg(bd_gui::canvas_bg())
-                            .border_1()
-                            .border_color(if self.active_field == ActiveField::Path {
-                                color(Role::Accent)
-                            } else {
-                                color(Role::Border)
-                            })
-                            .text_size(px(12.5))
-                            .text_color(if self.state.root_path.is_empty() {
-                                color(Role::Muted)
-                            } else {
-                                color(Role::Body)
-                            })
-                            .cursor_text()
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.active_field = ActiveField::Path;
-                                cx.notify();
-                            }))
-                            .child(if self.state.root_path.is_empty() {
-                                SharedString::from("Click to type music folder path...")
-                            } else {
-                                SharedString::from(self.state.root_path.clone())
-                            }),
-                    )
+                    .child(div().flex_1().min_w(px(220.)).max_w(px(440.)).child(self.path_field.clone()))
                     .child(
                         button_variant("btn-browse", "Browse…", ButtonVariant::Secondary)
                             .tooltip(|_, cx| {
@@ -399,37 +392,7 @@ impl Mp3DiagsView {
                         })),
                     )
                     // Search box
-                    .child(
-                        div()
-                            .id("search-input")
-                            .w(px(180.))
-                            .px_2()
-                            .py(px(4.))
-                            .rounded_md()
-                            .bg(bd_gui::canvas_bg())
-                            .border_1()
-                            .border_color(if self.active_field == ActiveField::Search {
-                                color(Role::Accent)
-                            } else {
-                                color(Role::Border)
-                            })
-                            .text_size(px(12.5))
-                            .text_color(if self.state.search_query.is_empty() {
-                                color(Role::Muted)
-                            } else {
-                                color(Role::Body)
-                            })
-                            .cursor_text()
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.active_field = ActiveField::Search;
-                                cx.notify();
-                            }))
-                            .child(if self.state.search_query.is_empty() {
-                                SharedString::from("Filter files...")
-                            } else {
-                                SharedString::from(self.state.search_query.clone())
-                            }),
-                    ),
+                    .child(div().w(px(180.)).child(self.search_field.clone())),
             )
             // Filter pills + Backup toggle + Clean All
             .child(
@@ -591,7 +554,7 @@ impl gpui::Render for Mp3DiagsView {
         let visible_count = self.state.visible.len();
         let busy = self.state.scanning || self.state.cleaning;
 
-        div()
+        keyboard_group(div())
             .id("bd-mp3diags-root")
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::handle_key_down))
@@ -622,14 +585,13 @@ impl gpui::Render for Mp3DiagsView {
                                 "OFF"
                             }
                         )))
-                        .child(
-                            button_variant(
-                                "apply-prepared",
-                                format!("Apply to {} file(s)", pending.paths.len()),
-                                ButtonVariant::Danger,
-                            )
-                            .on_click(cx.listener(|this, _, _, cx| this.apply_repair(cx))),
-                        )
+                        .child(action_button(
+                            "apply-prepared",
+                            format!("Apply to {} file(s)", pending.paths.len()),
+                            ButtonVariant::Danger,
+                            ActionAvailability::Ready,
+                            cx.listener(|this, _, _, cx| this.apply_repair(cx)),
+                        ))
                         .child(
                             button_variant("cancel-prepared", "Cancel", ButtonVariant::Secondary)
                                 .on_click(cx.listener(|this, _, _, cx| {

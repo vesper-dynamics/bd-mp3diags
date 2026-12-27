@@ -8,6 +8,10 @@ The Rust independent implementation now recognizes mixed MPEG formats, channel/C
 
 Scan/inspect are read-only. CLI `clean` and `strip-tags` are read-only previews without `--apply`; desktop previews freeze exact selected or filtered paths before Apply. Changing filters, selection or backup settings cancels the preview. Defaults preserve backups and reject a backup collision. The cleaner compares recognized audio, retained metadata and unmodified playback header bytes before atomic replacement, then checks source bytes again. It cannot provide exclusive locking against concurrent editors between the last check and rename.
 
+## GUI foundation integration
+
+The GUI uses reusable bd-gui native text fields for path and search, a named window, and keyboard-accessible explicit Apply. Path edits invalidate repair previews and only a scan action changes the scanned root. Full check passes (20 tests); no physical GUI test of the migrated controls yet.
+
 ## Verification
 
 `CARGO_NET_OFFLINE=true ./scripts/check` passed formatting, strict Clippy, 20 tests, rustdoc and both executable help checks. Tests exercise mixed streams, trailer preservation, malformed tags, VBR counts/encoder preservation, exact byte preservation, backup collisions, explicit CLI and GUI state gates, and a synthetic 200-file collection.

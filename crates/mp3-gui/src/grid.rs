@@ -111,9 +111,9 @@ pub fn render_grid(
                 let striped = vis_idx % 2 == 1;
                 let view_click = view.clone();
 
-                render_row(vis_idx, row, selected, striped).on_click(move |_, _, cx| {
+                render_row(vis_idx, row, selected, striped).on_click(move |_, window, cx| {
                     view_click.update(cx, |this, cx| {
-                        this.select_row(row_idx, cx);
+                        this.select_row(row_idx, window, cx);
                     });
                 })
             })
