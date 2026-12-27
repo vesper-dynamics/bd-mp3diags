@@ -476,7 +476,11 @@ impl Mp3DiagsView {
         let client = matches!(window.window_decorations(), Decorations::Client { .. });
         let controls = window.window_controls();
         let maximized = window.is_maximized();
-        let theme_label = self.state.theme.label();
+        let theme_label = if bd_gui::theme_sync_error(cx).is_some() {
+            "Theme settings!"
+        } else {
+            bd_gui::active_theme().label()
+        };
 
         let brand = div()
             .flex()
@@ -512,9 +516,8 @@ impl Mp3DiagsView {
             .child(brand)
             .child(drag_spacer(client))
             .child(
-                pill("btn-theme", theme_label, false).on_click(cx.listener(|this, _, _, cx| {
-                    let next = this.state.cycle_theme();
-                    bd_gui::set_theme(next);
+                pill("btn-theme", theme_label, false).on_click(cx.listener(|_, _, _, cx| {
+                    bd_gui::theme_sync::choose_next_shared_theme(cx);
                     cx.notify();
                 })),
             )

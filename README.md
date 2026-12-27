@@ -65,3 +65,9 @@ cargo run --locked -p bd-mp3diags-cli -- strip-tags track.mp3 --apply
 Run `./scripts/check` to execute formatting, Clippy, tests, rustdoc, and CLI/GUI smoke checks.
 
 Click the theme name in the title bar to cycle through all twelve shared Baby Dragon desktop themes.
+
+The theme switcher follows the shared Baby Dragon appearance setting. A
+deliberate theme selection updates `~/.config/baby-dragon/settings.json`
+(or XDG_CONFIG_HOME) and repaints other running updated GUI applications.
+No settings file is created on startup. Older running binaries must be restarted
+once to opt in to live synchronization.

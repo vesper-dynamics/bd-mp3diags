@@ -87,8 +87,6 @@ pub struct AppState {
     pub cleaning: bool,
     /// Status bar banner message.
     pub status_message: String,
-    /// Active Baby Dragon desktop theme.
-    pub theme: bd_gui::DesktopTheme,
 }
 
 impl AppState {
@@ -115,7 +113,6 @@ impl AppState {
             scan_done: 0,
             cleaning: false,
             status_message: "Enter a music directory path and click Scan.".to_string(),
-            theme: bd_gui::DesktopTheme::Vesper,
         }
     }
 
@@ -399,12 +396,6 @@ impl AppState {
             self.selected_report = Some(report);
         }
         self.rebuild_visible();
-    }
-
-    /// Cycle through Baby Dragon desktop themes.
-    pub fn cycle_theme(&mut self) -> bd_gui::DesktopTheme {
-        self.theme = self.theme.next();
-        self.theme
     }
 }
 
