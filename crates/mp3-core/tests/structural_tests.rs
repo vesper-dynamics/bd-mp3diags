@@ -208,3 +208,23 @@ fn explicit_strip_tags_removes_cover_and_other_metadata_but_not_playback_header(
     assert_eq!(result, [header, raw_audio].concat());
     assert!(scan_bytes(&result).is_clean());
 }
+
+#[cfg(unix)]
+#[test]
+fn linked_source_is_never_replaced_or_backed_up() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("fixture.mp3");
+    let linked = dir.path().join("hardlinked.mp3");
+    let symlink = dir.path().join("symlink.mp3");
+    let original = b"synthetic linked contents";
+    std::fs::write(&source, original).unwrap();
+    std::fs::hard_link(&source, &linked).unwrap();
+    std::os::unix::fs::symlink(&source, &symlink).unwrap();
+    for path in [&source, &linked, &symlink] {
+        assert!(apply_clean(path, &CleanOptions::default()).is_err());
+        assert_eq!(std::fs::read(path).unwrap(), original);
+        let mut backup_path = path.as_os_str().to_os_string();
+        backup_path.push(".bak");
+        assert!(!std::path::Path::new(&backup_path).exists());
+    }
+}

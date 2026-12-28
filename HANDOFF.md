@@ -1,5 +1,9 @@
 # Handoff & Verification Record
 
+## 2026-12-28 · Audit tightening
+
+Cleanup now rejects Unix hardlinked sources before creating any backup or replacement, and revalidates source identity (Unix device/inode/ctime), mode and contents before committing. Synthetic linked-target tests confirm the original and links stay unchanged and no backup is created. The checks reduce ordinary path replacement races, not hostile concurrency.
+
 **Status:** `0.5.0-dev` · Linux · Rust 1.100.1
 
 ## 2026-12-26 · Structural diagnostics and explicit repair

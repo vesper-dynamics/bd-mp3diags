@@ -315,8 +315,46 @@ fn audio_bytes<'a>(data: &'a [u8], report: &'a FileReport) -> impl Iterator<Item
         })
 }
 
+fn same_source(before: &std::fs::Metadata, after: &std::fs::Metadata) -> bool {
+    if !after.is_file()
+        || before.len() != after.len()
+        || before.modified().ok() != after.modified().ok()
+    {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        before.dev() == after.dev()
+            && before.ino() == after.ino()
+            && before.ctime() == after.ctime()
+            && before.ctime_nsec() == after.ctime_nsec()
+            && before.mode() == after.mode()
+            && before.nlink() == 1
+            && after.nlink() == 1
+    }
+    #[cfg(not(unix))]
+    {
+        before.permissions().readonly() == after.permissions().readonly()
+    }
+}
+
+fn verify_source(path: &Path, metadata: &std::fs::Metadata, original: &[u8]) -> io::Result<()> {
+    if !same_source(metadata, &std::fs::symlink_metadata(path)?)
+        || std::fs::read(path)? != original
+        || !same_source(metadata, &std::fs::symlink_metadata(path)?)
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "Source identity, metadata or contents changed during cleanup; no replacement written",
+        ));
+    }
+    Ok(())
+}
+
 /// Apply a verified lossless cleanup using same-directory atomic replacement.
-/// Refuses symlinks, changed source bytes, and backup name collisions.
+/// Refuses symlinks, Unix hardlinks, changed source identity or bytes, and backup name collisions.
+/// Rechecks catch ordinary external edits, not hostile concurrent path substitutions.
 pub fn apply_clean(path: &Path, opts: &CleanOptions) -> io::Result<CleanResult> {
     let metadata = std::fs::symlink_metadata(path)?;
     if !metadata.is_file() {
@@ -325,7 +363,18 @@ pub fn apply_clean(path: &Path, opts: &CleanOptions) -> io::Result<CleanResult> 
             "Expected a regular file, not a symlink",
         ));
     }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if metadata.nlink() != 1 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "Refusing to replace a hardlinked file",
+            ));
+        }
+    }
     let original = std::fs::read(path)?;
+    verify_source(path, &metadata, &original)?;
     let original_size = original.len() as u64;
     let mut report = scan_bytes(&original);
     report.path = path.to_path_buf();
@@ -346,6 +395,7 @@ pub fn apply_clean(path: &Path, opts: &CleanOptions) -> io::Result<CleanResult> 
     tmp.write_all(&cleaned)?;
     tmp.as_file().set_permissions(metadata.permissions())?;
     tmp.as_file().sync_all()?;
+    verify_source(path, &metadata, &original)?;
     let backup_path = if opts.keep_backup {
         let mut bak = path.as_os_str().to_os_string();
         bak.push(".bak");
@@ -359,12 +409,7 @@ pub fn apply_clean(path: &Path, opts: &CleanOptions) -> io::Result<CleanResult> 
     } else {
         None
     };
-    if !std::fs::symlink_metadata(path)?.is_file() || std::fs::read(path)? != original {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "Source changed during cleanup; no replacement written",
-        ));
-    }
+    verify_source(path, &metadata, &original)?;
     tmp.persist(path).map_err(|e| e.error)?;
     let mut after_report = scan_bytes(&cleaned);
     after_report.path = path.to_path_buf();
