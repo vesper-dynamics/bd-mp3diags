@@ -88,9 +88,7 @@ Backups are enabled by default; existing backup names are never overwritten. See
 
 ## Appearance
 
-Click the theme name in the title bar to cycle through all twelve shared Baby Dragon desktop themes.
-
-The theme switcher follows the shared Baby Dragon appearance setting. A deliberate theme selection updates `~/.config/baby-dragon/settings.json` (or XDG_CONFIG_HOME) and repaints other running updated GUI applications. No shared theme settings file is created on startup. Older running binaries must be restarted once to opt in to live synchronization.
+MP3 Diags follows the shared Baby Dragon appearance setting. Choose any of the twelve palettes in Control Center; the shared setting repaints running updated GUI applications. No shared theme settings file is created on startup. Older running binaries must be restarted once to opt in to live synchronization.
 
 ## Development
 
@@ -104,7 +102,7 @@ The theme switcher follows the shared Baby Dragon appearance setting. A delibera
 ./scripts/check
 ```
 
-Runs formatting, strict Clippy, tests, rustdoc and CLI/GUI help smoke checks. The workspace forbids unsafe code and requires public API documentation.
+Runs formatting, strict Clippy, tests, rustdoc and CLI/GUI help smoke checks. `./scripts/visual-smoke` also exercises the native menu and inspector, then previews repairs against private silent fixtures without writing to them. The workspace forbids unsafe code and requires public API documentation.
 
 - [Architecture](docs/architecture.md) and [C++ comparison](docs/parity.md): module boundaries, coverage and remaining gaps.
 - [Verification and handoff](HANDOFF.md), [roadmap](ROADMAP.md) and [contributing](CONTRIBUTING.md).
