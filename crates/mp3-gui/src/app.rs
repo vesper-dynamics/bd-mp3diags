@@ -343,7 +343,7 @@ impl gpui::Render for Mp3DiagsView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let visible_count = self.state.visible.len();
         let busy = self.state.scanning || self.state.cleaning;
-        let wide = window.viewport_size().width >= bd_gui::scale_font(px(1100.));
+        let wide = window.viewport_size().width >= bd_gui::scale_font(px(1160.));
         let floating = matches!(
             window.window_decorations(),
             gpui::Decorations::Client { .. }

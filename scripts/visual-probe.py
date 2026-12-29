@@ -73,6 +73,16 @@ g={k:float(re.search(rf'"{k}" d (-?[0-9.]+)',info)[1]) for k in ("x","y","width"
 assert g["width"]==state["output_width"]
 offset=(g["x"],g["y"]+g["height"]-state["output_height"])
 geom=state["windows"][0]["geometry"]
+# The standard client header must reserve all four trailing icon positions.
+# Check actual non-background pixels, not merely successful window mapping.
+header=Image.open(first).convert("RGB")
+for name,inset in [("menu",129),("minimize",95),("maximize",61),("close",27)]:
+    x=geom["x"]+geom["width"]-inset
+    y=geom["y"]+21
+    glyph=header.crop((x-9,y-9,x+10,y+10))
+    background=header.getpixel((x-10,y-10))
+    assert sum(max(abs(a-b) for a,b in zip(p,background))>24 for p in (glyph.getpixel((i, j)) for i in range(glyph.width) for j in range(glyph.height))) >= 8, f"{name} icon clipped"
+print("PASS menu, minimize, maximize and close all visible in the standard header")
 # Open the menu, dismiss on the list, and select a flagged file.
 def click_app(x,y):
     input_click(offset[0]+geom["x"]+x,offset[1]+geom["y"]+y)

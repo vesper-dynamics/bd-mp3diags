@@ -37,3 +37,7 @@ freeze exact paths and require separate Apply. Strict checks and actual private
 Wayland input/capture passed, including menu open/dismiss, file selection,
 inspector close and batch review with five silent synthetic MP3 hashes unchanged. Physical picker,
 narrow-window and keyboard traversal remain unverified.
+
+Wide header threshold includes font scale; the compact row takes over earlier
+so scan controls cannot overlap the window actions. The actual private 1240px
+window capture checks glyph pixels at all four trailing menu/window positions.

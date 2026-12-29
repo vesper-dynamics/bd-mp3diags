@@ -25,7 +25,7 @@ impl Mp3DiagsView {
         titlebar_shell()
             .child(div().flex_none().px_1().child("MP3 Diags"))
             .when(wide, |d| {
-                d.child(self.scan_controls(cx))
+                d.child(self.scan_controls(cx).overflow_hidden())
                     .child(drag_spacer(client).flex_none().w(px(32.)))
             })
             .when(!wide, |d| d.child(drag_spacer(client)))
