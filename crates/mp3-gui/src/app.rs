@@ -541,7 +541,6 @@ impl Mp3DiagsView {
                     })
                     .child(
                         button_variant("win-close", "×", ButtonVariant::Ghost)
-                            .hover(|s| s.bg(color(Role::Error)).text_color(color(Role::Body)))
                             .on_click(|_, w, _| w.remove_window()),
                     )
             })

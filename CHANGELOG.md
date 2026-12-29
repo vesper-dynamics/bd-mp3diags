@@ -2,6 +2,8 @@
 
 ## 0.5.0-dev
 
+- Fix a GPUI startup panic on client-decorated Wayland windows by using the shared close-button hover style once. Verified with a native window capture on an isolated nested compositor.
+
 - Refuse Unix hardlinked repair targets and recheck identity, metadata and contents before replacement.
 
 - Initial Baby Dragon workspace release (`bd-mp3-core`, `bd-mp3diags-cli`, `bd-mp3diags`).

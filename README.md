@@ -10,6 +10,10 @@ A Rust MP3 structural scanner and lossless cleaner with a native GPUI collection
 
 [Diagnostics](#what-it-detects-and-can-repair) · [Safety](#explicit-writes-only) · [Build and run](#build-and-run) · [CLI examples](#cli-examples) · [Development](#development)
 
+![Scan grid and MP3 stream inspector in bd-mp3diags](assets/screenshots/main.png)
+
+*A native GPUI window running through an isolated XWayland display, showing the scan grid and selected-file stream inspector. All tracks shown are generated silent test files, with two intentionally corrupted copies.*
+
 Inspired by [Marian Ciobanu's MP3 Diags](https://github.com/mciobanu/mp3diags), this is an independent Rust implementation, not a port of the GPL C++ code. It leaves out tag editing, online metadata retrieval and file renaming to focus on binary MP3 stream diagnostics and safe structural repairs without re-encoding. The separate [modern C++/Qt 6 fork](https://github.com/vesper-dynamics/mp3diags) remains available.
 
 ## What it detects and can repair
@@ -38,6 +42,8 @@ Before replacing a file, the cleaner verifies every recognized audio byte and re
 ## Build and run
 
 Requires Linux, the pinned Rust toolchain (`1.100.1`) and GPUI Linux development libraries. Baby Dragon libraries use sibling checkouts.
+
+On Arch Linux, common build prerequisites are `base-devel`, `rustup`, `clang`, `cmake`, `pkgconf`, `python`, `wayland`, `libxcb`, `libxkbcommon`, `libxkbcommon-x11`, `fontconfig`, `freetype2`, `mesa`, `libglvnd`, and `vulkan-icd-loader`, with a working Vulkan driver and installed fonts.
 
 From a shared workspace directory, clone these repositories next to each other (skip any you already have):
 
