@@ -25,3 +25,15 @@ Additional disposable encoder smoke checks: FFmpeg/libmp3lame generated CBR sile
 ## Remaining
 
 No physical Wayland/X11 GUI test in this pass. No fresh large-library measurements. See [parity.md](docs/parity.md) for remaining C++ feature coverage and limitations.
+
+## Content-first application design
+
+A single 42px header holds the folder, scan, filter and shared window controls
+when width permits, with a scrollable compact-width fallback. The hamburger
+menu owns visible-file repair previews and backup preference. Appearance
+follows shared settings rather than a permanent theme switch; the inspector
+appears only when a file is selected and can be closed. Preview continues to
+freeze exact paths and require separate Apply. Strict checks and actual private
+Wayland input/capture passed, including menu open/dismiss, file selection,
+inspector close and batch review with five silent synthetic MP3 hashes unchanged. Physical picker,
+narrow-window and keyboard traversal remain unverified.

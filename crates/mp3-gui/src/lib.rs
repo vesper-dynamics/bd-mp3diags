@@ -14,12 +14,13 @@ pub fn run(initial_dir: Option<PathBuf>) {
     bd_gui::application().run(move |cx: &mut App| {
         cx.on_window_closed(|cx, _| cx.quit()).detach();
         bd_gui::start_theme_sync(cx, bd_gui::DesktopTheme::Vesper, None);
-        let options = bd_gui::AppWindowSpec::standard("org.babydragon.mp3diags")
+        let mut options = bd_gui::AppWindowSpec::standard("org.babydragon.mp3diags")
             .expect("valid app ID")
             .options(cx, None);
+        options.window_background = gpui::WindowBackgroundAppearance::Transparent;
         let dir = initial_dir.clone();
         let opened = cx.open_window(options, move |window, cx| {
-            window.set_window_title("bd-mp3diags");
+            window.set_window_title("MP3 Diags");
             cx.new(|cx| app::Mp3DiagsView::new(dir, window, cx))
         });
         cx.spawn(async move |cx| match opened.await {

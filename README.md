@@ -27,11 +27,11 @@ Inspired by [Marian Ciobanu's MP3 Diags](https://github.com/mciobanu/mp3diags), 
 
 ## Explicit writes only
 
-Scan and inspect are read-only. The desktop offers **Preview Repair**, **Preview Visible** (only the filtered fixable rows), and **Preview Strip Tags** for the selected file. A separate **Apply** action writes the previewed paths. CLI `clean` and `strip-tags` also preview by default; only `--apply` writes.
+Scan and inspect are read-only. The desktop offers **Preview Repair**, **Preview Visible** (in the hamburger menu; only filtered fixable rows), and **Preview Strip Tags** for the selected file. A separate **Apply** action writes the previewed paths. CLI `clean` and `strip-tags` also preview by default; only `--apply` writes.
 
 Strip Tags is an independent operation: remove recognized ID3v2 (including embedded cover art), ID3v1, APEv2 and Lyrics3 containers without cleaning junk or changing MPEG audio or VBR playback headers. It can strip a bounded ID3v2 tag with malformed internal frames; ambiguous outer boundaries require manual review.
 
-Before replacing a file, the cleaner verifies every recognized audio byte and retained metadata block, checks the original source bytes again, and uses same-directory atomic replacement. Backups are enabled by default; existing backup names are never overwritten. Symlinks and uncertain layouts are refused. Keep an independent backup of important collections and begin with a disposable copy. No audio decoding or reconstruction is performed.
+Before replacing a file, the cleaner verifies every recognized audio byte and retained metadata block, checks the original source bytes again, and uses same-directory atomic replacement. Backups are enabled by default and controlled in the hamburger menu; existing backup names are never overwritten. Symlinks and uncertain layouts are refused. Keep an independent backup of important collections and begin with a disposable copy. No audio decoding or reconstruction is performed.
 
 ## Built for large collections
 

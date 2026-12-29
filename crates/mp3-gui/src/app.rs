@@ -2,20 +2,21 @@
 
 use crate::grid::{render_grid, render_header};
 use crate::inspector::render_inspector;
-use crate::state::{AppState, FilterMode, format_bytes};
-use crate::tooltip::{TipCopy, tip_view};
+use crate::state::{AppState, format_bytes};
 use bd_gui::{
     ActionAvailability, ButtonVariant, Role, TextField, action_button, button_variant, color,
-    drag_spacer, keyboard_group, pill, segmented_track, titlebar_shell,
+    keyboard_group,
 };
 use bd_mp3_core::{ScanEvent, ScanHandle, clean_paths_parallel, scan_file, spawn_directory_scan};
 use gpui::{
-    Context, Decorations, Entity, FocusHandle, Focusable, FontWeight, KeyDownEvent, MouseButton,
-    PathPromptOptions, SharedString, UniformListScrollHandle, Window, div, prelude::*, px,
+    Context, Entity, FocusHandle, Focusable, KeyDownEvent, PathPromptOptions, SharedString,
+    UniformListScrollHandle, Window, div, prelude::*, px,
 };
 use std::path::PathBuf;
 use std::sync::mpsc;
 use std::time::Duration;
+
+mod chrome;
 
 /// Root GPUI entity for `bd-mp3diags`.
 pub struct Mp3DiagsView {
@@ -26,6 +27,7 @@ pub struct Mp3DiagsView {
     search_field: Entity<TextField>,
     scroll_handle: UniformListScrollHandle,
     scan_handle: Option<ScanHandle>,
+    more_open: bool,
 }
 
 impl Mp3DiagsView {
@@ -74,6 +76,7 @@ impl Mp3DiagsView {
             search_field,
             scroll_handle: UniformListScrollHandle::new(),
             scan_handle: None,
+            more_open: false,
         };
         if initial_dir.is_some() && !this.path_field.read(cx).text().is_empty() {
             this.start_scan(cx);
@@ -275,6 +278,13 @@ impl Mp3DiagsView {
         cx: &mut Context<Self>,
     ) {
         let key = event.keystroke.key.as_str();
+        if key == "escape" && self.more_open {
+            self.more_open = false;
+            self.focus.focus(window, cx);
+            cx.stop_propagation();
+            cx.notify();
+            return;
+        }
         let path_focused = self.path_field.read(cx).focus_handle(cx).is_focused(window);
         let search_focused = self
             .search_field
@@ -327,232 +337,21 @@ impl Mp3DiagsView {
             _ => {}
         }
     }
-
-    fn render_toolbar(&mut self, cx: &mut Context<Self>) -> gpui::Div {
-        let flagged = self.state.flagged_count();
-        let fixable = self.state.fixable_count();
-        let total = self.state.rows.len();
-        let clean = total.saturating_sub(flagged);
-        let busy = self.state.scanning || self.state.cleaning;
-
-        div()
-            .flex()
-            .items_center()
-            .justify_between()
-            .gap_3()
-            .px_3()
-            .py_2()
-            .bg(color(Role::Raised))
-            .border_b_1()
-            .border_color(color(Role::Border))
-            // Path input + Scan button
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .flex_1()
-                    .child(div().flex_1().min_w(px(220.)).max_w(px(440.)).child(self.path_field.clone()))
-                    .child(
-                        button_variant("btn-browse", "Browse…", ButtonVariant::Secondary)
-                            .tooltip(|_, cx| {
-                                tip_view(
-                                    TipCopy {
-                                        title: "Choose Music Folder",
-                                        body: "Open a native folder picker to select a directory of MP3 files.",
-                                        action: "Scanning is 100% read-only and never modifies files.",
-                                    },
-                                    cx,
-                                )
-                            })
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.choose_folder(cx);
-                            })),
-                    )
-                    .child(
-                        button_variant(
-                            "btn-scan",
-                            if self.state.scanning {
-                                "Cancel"
-                            } else {
-                                "Scan"
-                            },
-                            ButtonVariant::Primary,
-                        )
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            if this.state.scanning {
-                                if let Some(h) = this.scan_handle.take() {
-                                    h.cancel();
-                                }
-                                this.state.finish_scan(true);
-                                cx.notify();
-                            } else {
-                                this.start_scan(cx);
-                            }
-                        })),
-                    )
-                    // Search box
-                    .child(div().w(px(180.)).child(self.search_field.clone())),
-            )
-            // Filter pills + Backup toggle + Clean All
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .child(
-                        segmented_track()
-                            .child(
-                                pill("flt-all", "All", self.state.filter == FilterMode::All)
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.state.set_filter(FilterMode::All);
-                                        cx.notify();
-                                    })),
-                            )
-                            .child(
-                                pill(
-                                    "flt-issues",
-                                    "Issues",
-                                    self.state.filter == FilterMode::IssuesOnly,
-                                )
-                                .on_click(cx.listener(
-                                    |this, _, _, cx| {
-                                        this.state.set_filter(FilterMode::IssuesOnly);
-                                        cx.notify();
-                                    },
-                                )),
-                            )
-                            .child(
-                                pill(
-                                    "flt-clean",
-                                    "Clean",
-                                    self.state.filter == FilterMode::CleanOnly,
-                                )
-                                .on_click(cx.listener(
-                                    |this, _, _, cx| {
-                                        this.state.set_filter(FilterMode::CleanOnly);
-                                        cx.notify();
-                                    },
-                                )),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(11.5))
-                            .text_color(color(Role::Muted))
-                            .child(format!("{flagged} err · {clean} ok")),
-                    )
-                    .child(
-                        button_variant(
-                            "btn-backup",
-                            if self.state.clean_opts.keep_backup {
-                                "Backup: ON"
-                            } else {
-                                "Backup: OFF"
-                            },
-                            ButtonVariant::Secondary,
-                        )
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.state.pending_repair = None;
-                            this.state.clean_opts.keep_backup = !this.state.clean_opts.keep_backup;
-                            cx.notify();
-                        })),
-                    )
-                    .when(fixable > 0 && !busy, |d| {
-                        d.child(
-                            button_variant(
-                                "btn-clean-all",
-                                format!("Preview Visible ({fixable})"),
-                                ButtonVariant::Danger,
-                            )
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.clean_all_flagged(cx);
-                            })),
-                        )
-                    }),
-            )
-    }
-    fn render_titlebar(&mut self, window: &Window, cx: &mut Context<Self>) -> gpui::Div {
-        let client = matches!(window.window_decorations(), Decorations::Client { .. });
-        let controls = window.window_controls();
-        let maximized = window.is_maximized();
-        let theme_label = if bd_gui::theme_sync_error(cx).is_some() {
-            "Theme settings!"
-        } else {
-            bd_gui::active_theme().label()
-        };
-
-        let brand = div()
-            .flex()
-            .items_center()
-            .gap_2()
-            .px_2()
-            .h_full()
-            .child(
-                div()
-                    .text_size(px(13.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(color(Role::Body))
-                    .child("bd-mp3diags"),
-            )
-            .child(
-                div()
-                    .text_size(px(11.5))
-                    .text_color(color(Role::Muted))
-                    .child("MP3 structural scanner & lossless cleaner"),
-            )
-            .when(client, |d| {
-                d.on_mouse_down(MouseButton::Left, |event, window, _| {
-                    if event.click_count == 2 {
-                        window.zoom_window();
-                    } else {
-                        window.start_window_move();
-                    }
-                })
-                .on_mouse_down(MouseButton::Right, |e, w, _| w.show_window_menu(e.position))
-            });
-
-        titlebar_shell()
-            .child(brand)
-            .child(drag_spacer(client))
-            .child(
-                pill("btn-theme", theme_label, false).on_click(cx.listener(|_, _, _, cx| {
-                    bd_gui::theme_sync::choose_next_shared_theme(cx);
-                    cx.notify();
-                })),
-            )
-            .when(client, |d| {
-                d.child(div().mx_1().h(px(14.)).w(px(1.)).bg(color(Role::Border)))
-                    .when(controls.minimize, |d| {
-                        d.child(
-                            button_variant("win-min", "—", ButtonVariant::Ghost)
-                                .on_click(|_, w, _| w.minimize_window()),
-                        )
-                    })
-                    .when(controls.maximize, |d| {
-                        d.child(
-                            button_variant(
-                                "win-max",
-                                if maximized { "❐" } else { "□" },
-                                ButtonVariant::Ghost,
-                            )
-                            .on_click(|_, w, _| w.zoom_window()),
-                        )
-                    })
-                    .child(
-                        button_variant("win-close", "×", ButtonVariant::Ghost)
-                            .on_click(|_, w, _| w.remove_window()),
-                    )
-            })
-    }
 }
 
 impl gpui::Render for Mp3DiagsView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let visible_count = self.state.visible.len();
         let busy = self.state.scanning || self.state.cleaning;
+        let wide = window.viewport_size().width >= bd_gui::scale_font(px(1100.));
+        let floating = matches!(
+            window.window_decorations(),
+            gpui::Decorations::Client { .. }
+        ) && !window.is_maximized()
+            && !window.is_fullscreen();
 
-        keyboard_group(div())
+        keyboard_group(div().relative())
+            .when(floating, |d| d.rounded_xl().overflow_hidden())
             .id("bd-mp3diags-root")
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::handle_key_down))
@@ -562,9 +361,37 @@ impl gpui::Render for Mp3DiagsView {
             .bg(bd_gui::canvas_bg())
             .text_color(color(Role::Body))
             // Titlebar (draggable with native window controls)
-            .child(self.render_titlebar(window, cx))
-            // Toolbar
-            .child(self.render_toolbar(cx))
+            .child(self.chrome(window, cx, wide))
+            .when(!wide, |d| {
+                d.child(
+                    div().id("compact-actions").overflow_x_scroll().child(
+                        self.scan_controls(cx)
+                            .min_w(bd_gui::scale_font(px(860.)))
+                            .px_2()
+                            .py_1(),
+                    ),
+                )
+            })
+            .when(self.more_open, |d| {
+                d.child(gpui::deferred(
+                    div()
+                        .absolute()
+                        .left_0()
+                        .right_0()
+                        .top(px(bd_gui::HEADER_HEIGHT + 1.))
+                        .bottom_0()
+                        .occlude()
+                        .on_mouse_down(
+                            gpui::MouseButton::Left,
+                            cx.listener(|v, _, w, cx| {
+                                v.more_open = false;
+                                v.focus.focus(w, cx);
+                                cx.notify();
+                            }),
+                        ),
+                ))
+                .child(gpui::deferred(self.more(window, cx)).with_priority(1))
+            })
             .when_some(self.state.pending_repair.as_ref(), |d, pending| {
                 d.child(
                     div()
@@ -600,20 +427,41 @@ impl gpui::Render for Mp3DiagsView {
                 )
             })
             // Spreadsheet header
-            .child(render_header(self.state.sort_col, self.state.sort_dir, cx))
-            // Virtualized spreadsheet body
-            .child(div().flex_1().w_full().overflow_hidden().child(render_grid(
-                visible_count,
-                &self.scroll_handle,
-                cx,
-            )))
-            // Selected-file inspector
-            .child(render_inspector(
-                self.state.selected_report.as_ref(),
-                &self.state.clean_opts,
-                busy,
-                cx,
-            ))
+            .when(!self.state.rows.is_empty(), |d| {
+                d.child(render_header(self.state.sort_col, self.state.sort_dir, cx))
+            })
+            // Virtualized spreadsheet body; the empty inspector no longer occupies the screen.
+            .child(
+                div()
+                    .min_h(px(0.))
+                    .flex_1()
+                    .w_full()
+                    .overflow_hidden()
+                    .when(visible_count > 0, |d| {
+                        d.child(render_grid(visible_count, &self.scroll_handle, cx))
+                    })
+                    .when(visible_count == 0, |d| {
+                        d.flex()
+                            .items_center()
+                            .justify_center()
+                            .text_color(color(Role::Muted))
+                            .child(if self.state.scanning {
+                                "Scanning…"
+                            } else if self.state.rows.is_empty() {
+                                "Choose a music folder to scan."
+                            } else {
+                                "No matching files."
+                            })
+                    }),
+            )
+            .when(self.state.selected_report.is_some(), |d| {
+                d.child(render_inspector(
+                    self.state.selected_report.as_ref(),
+                    &self.state.clean_opts,
+                    busy,
+                    cx,
+                ))
+            })
             // Status footer
             .child(
                 div()
@@ -624,14 +472,23 @@ impl gpui::Render for Mp3DiagsView {
                     .justify_between()
                     .bg(bd_gui::canvas_bg())
                     .border_t_1()
-                    .border_color(color(Role::Border))
+                    .border_color(color(Role::Border).opacity(0.48))
                     .text_size(px(11.5))
                     .text_color(color(Role::Muted))
-                    .child(SharedString::from(self.state.status_message.clone()))
-                    .child(format!(
-                        "Showing {visible_count} / {}",
-                        self.state.rows.len()
-                    )),
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .truncate()
+                            .child(SharedString::from(self.state.status_message.clone())),
+                    )
+                    .when(!self.state.rows.is_empty(), |d| {
+                        d.child(format!(
+                            "{visible_count} of {} · {} with issues",
+                            self.state.rows.len(),
+                            self.state.flagged_count()
+                        ))
+                    }),
             )
             .children(bd_gui::resize_grips(window))
     }

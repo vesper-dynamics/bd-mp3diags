@@ -38,4 +38,5 @@ Each file owns one narrow concern:
 - `src/state.rs` — Pure state machine (rows, filter mode, search query, sort column/direction, selection, frozen pending repair previews, background job progress).
 - `src/grid.rs` — Spreadsheet header and virtualized row renderer with per-category issue markers (`Null`, `Junk`, `VBR`, `Trunc`, `Tags`).
 - `src/inspector.rs` — Selected-file segment map, plain-English diagnostic list, and dry-run/clean controls.
-- `src/app.rs` — GPUI root entity wiring toolbar, background scan/clean polling, keyboard navigation, and theme switching.
+- `src/app.rs` — GPUI root entity wiring background scan/clean polling, keyboard navigation and contextual inspection.
+- `src/app/chrome.rs` — Unified scan/filter header, compact-width fallback and anchored preview/backup actions.

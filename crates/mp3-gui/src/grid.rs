@@ -36,13 +36,13 @@ pub fn render_header(
         .px_3()
         .bg(color(Role::Raised))
         .border_b_1()
-        .border_color(color(Role::Border))
+        .border_color(color(Role::Border).opacity(0.48))
         .text_size(px(11.5))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(color(Role::Muted))
         .child(sort_header_cell(
             "hdr-status",
-            format!("STATUS{}", arrow(SortColumn::Status)),
+            format!("Status{}", arrow(SortColumn::Status)),
             78.,
             SortColumn::Status,
             cx,
@@ -50,7 +50,7 @@ pub fn render_header(
         .child(
             sort_header_cell(
                 "hdr-file",
-                format!("FILE{}", arrow(SortColumn::FileName)),
+                format!("File{}", arrow(SortColumn::FileName)),
                 260.,
                 SortColumn::FileName,
                 cx,
@@ -59,34 +59,34 @@ pub fn render_header(
         )
         .child(sort_header_cell(
             "hdr-folder",
-            format!("FOLDER{}", arrow(SortColumn::Folder)),
+            format!("Folder{}", arrow(SortColumn::Folder)),
             180.,
             SortColumn::Folder,
             cx,
         ))
-        .child(fixed_header_cell("hdr-null", "NULL", 46., TIP_NULL))
-        .child(fixed_header_cell("hdr-junk-col", "JUNK", 46., TIP_JUNK))
+        .child(fixed_header_cell("hdr-null", "Null", 46., TIP_NULL))
+        .child(fixed_header_cell("hdr-junk-col", "Junk", 46., TIP_JUNK))
         .child(fixed_header_cell("hdr-vbr", "VBR", 44., TIP_VBR))
-        .child(fixed_header_cell("hdr-trunc", "TRUNC", 50., TIP_TRUNC))
-        .child(fixed_header_cell("hdr-tags", "TAGS", 46., TIP_TAGS))
-        .child(fixed_header_cell("hdr-audio", "AUDIO", 50., TIP_AUDIO))
+        .child(fixed_header_cell("hdr-trunc", "Trunc", 50., TIP_TRUNC))
+        .child(fixed_header_cell("hdr-tags", "Tags", 46., TIP_TAGS))
+        .child(fixed_header_cell("hdr-audio", "Audio", 50., TIP_AUDIO))
         .child(sort_header_cell(
             "hdr-junk",
-            format!("REMOVABLE{}", arrow(SortColumn::JunkBytes)),
+            format!("Removable{}", arrow(SortColumn::JunkBytes)),
             92.,
             SortColumn::JunkBytes,
             cx,
         ))
         .child(sort_header_cell(
             "hdr-bitrate",
-            format!("BITRATE{}", arrow(SortColumn::Bitrate)),
+            format!("Bitrate{}", arrow(SortColumn::Bitrate)),
             86.,
             SortColumn::Bitrate,
             cx,
         ))
         .child(sort_header_cell(
             "hdr-dur",
-            format!("TIME{}", arrow(SortColumn::Duration)),
+            format!("Time{}", arrow(SortColumn::Duration)),
             64.,
             SortColumn::Duration,
             cx,
@@ -158,7 +158,7 @@ fn render_row(vis_idx: usize, row: &FileRow, selected: bool, striped: bool) -> g
         .px_3()
         .bg(bg)
         .border_b_1()
-        .border_color(color(Role::Border))
+        .border_color(color(Role::Border).opacity(0.48))
         .cursor_pointer()
         .text_size(px(12.5))
         .text_color(color(Role::Body))

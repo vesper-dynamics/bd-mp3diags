@@ -3,7 +3,7 @@
 use crate::app::Mp3DiagsView;
 use crate::state::{format_bytes, format_duration};
 use crate::tooltip::{tip_for_issue, tip_for_segment, tip_view};
-use bd_gui::{ButtonVariant, Role, button_variant, color};
+use bd_gui::{ButtonVariant, Icon, Role, button_variant, color, icon_button};
 use bd_mp3_core::{CleanOptions, FileReport, SegmentKind, Severity, plan_clean};
 use gpui::{Context, Div, FontWeight, SharedString, div, prelude::*, px};
 
@@ -23,7 +23,7 @@ pub fn render_inspector(
             .justify_center()
             .bg(color(Role::Raised))
             .border_t_1()
-            .border_color(color(Role::Border))
+            .border_color(color(Role::Border).opacity(0.48))
             .text_size(px(12.5))
             .text_color(color(Role::Muted))
             .child("Select any MP3 row to inspect its binary segments and diagnostics.");
@@ -39,7 +39,7 @@ pub fn render_inspector(
         .flex_col()
         .bg(color(Role::Raised))
         .border_t_1()
-        .border_color(color(Role::Border))
+        .border_color(color(Role::Border).opacity(0.48))
         .px_4()
         .py_2()
         .gap_2()
@@ -55,12 +55,15 @@ pub fn render_inspector(
                         .flex()
                         .items_center()
                         .gap_3()
+                        .flex_1()
+                        .min_w(px(0.))
                         .overflow_hidden()
                         .child(
                             div()
                                 .text_size(px(13.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(color(Role::Body))
+                                .truncate()
                                 .child(SharedString::from(report.path.display().to_string())),
                         )
                         .child(
@@ -81,6 +84,7 @@ pub fn render_inspector(
                 .child(
                     div()
                         .flex()
+                        .flex_none()
                         .items_center()
                         .gap_2()
                         .when(strip_plan.will_modify && !busy, |d| {
@@ -111,7 +115,21 @@ pub fn render_inspector(
                                     },
                                 )),
                             )
-                        }),
+                        })
+                        .child(
+                            icon_button(
+                                "close-inspector",
+                                Icon::Close,
+                                "Close file details",
+                                false,
+                            )
+                            .on_click(cx.listener(|v, _, _, cx| {
+                                v.state.selected_report = None;
+                                v.state.selected_row = None;
+                                v.state.pending_repair = None;
+                                cx.notify();
+                            })),
+                        ),
                 ),
         )
         // Visual horizontal stream segment pills
@@ -143,7 +161,7 @@ pub fn render_inspector(
                                 Severity::Error => color(Role::Error),
                                 Severity::Warning => color(Role::Alert),
                             };
-                            let tag = if diag.fixable { "AUTO-FIX" } else { "MANUAL" };
+                            let tag = if diag.fixable { "Repairable" } else { "Review" };
                             let tip = tip_for_issue(diag.kind);
                             div()
                                 .id(("diag-row", idx))
@@ -192,7 +210,7 @@ fn render_segment_strip(report: &FileReport) -> impl IntoElement {
                 .id(("seg-pill", idx))
                 .px_2()
                 .py(px(2.))
-                .rounded_sm()
+                .rounded_lg()
                 .bg(bd_gui::canvas_bg())
                 .border_1()
                 .border_color(color(border_role))
