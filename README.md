@@ -10,7 +10,7 @@ A Rust MP3 structural scanner and lossless cleaner with a native GPUI collection
 
 [Diagnostics](#what-it-detects-and-can-repair) · [Safety](#explicit-writes-only) · [Build and run](#build-and-run) · [CLI examples](#cli-examples) · [Development](#development)
 
-![Scan grid and MP3 stream inspector in bd-mp3diags](assets/screenshots/main.png)
+![MP3 Diags showing synthetic clean and damaged files in its scan grid](assets/screenshots/main.png)
 
 *A native GPUI window running through an isolated XWayland display, showing the scan grid and selected-file stream inspector. All tracks shown are generated silent test files, with two intentionally corrupted copies.*
 
