@@ -1,25 +1,57 @@
-#!/usr/bin/env bash
-# Actual MP3 Diags rendering in a disposable nested Wayland session.
-set -euo pipefail
-ulimit -c 0
-cd "$(dirname "$0")/.."
-root="$PWD"
-target=$(realpath -m "${CARGO_TARGET_DIR:-target}")
-cargo build --locked -p bd-mp3diags
-(cd ../bd-desktop && CARGO_TARGET_DIR="$target" cargo build --locked --example appearance-capture --example overview-input)
-(cd ../bd-compositor && CARGO_TARGET_DIR="$target" cargo build --locked)
-mkdir -p "$root/target"
-logs=$(mktemp -d "$root/target/visual-smoke.XXXXXX")
-echo "Private MP3 Diags capture: $logs"
-exec unshare --user --map-root-user --mount --net --pid --fork --kill-child --mount-proc --propagation private bash -c '
-  set -euo pipefail
-  ulimit -c 0
-  test "$$" = 1
-  mount -t tmpfs -o mode=1777,size=256M tmpfs /tmp
-  mkdir -m1777 /tmp/.X11-unix
-  work=$(mktemp -d /tmp/bd-mp3diags-smoke.XXXXXX)
-  runtime=$(mktemp -d /tmp/bd-panel-layout-smoke.XXXXXX)
-  mkdir -m700 "$runtime/run"
-  mkdir "$work"/{home,config,cache,data}
-  env -i PATH=/usr/bin:/bin HOME="$work/home" XDG_CONFIG_HOME="$work/config" XDG_CACHE_HOME="$work/cache" XDG_DATA_HOME="$work/data" XDG_RUNTIME_DIR="$runtime/run" DBUS_SYSTEM_BUS_ADDRESS=unix:path="$work/no-system-bus" BD_MP3DIAGS_TEST=private BD_LAYOUT_SMOKE=private BD_APPEARANCE_CAPTURE=private LIBGL_ALWAYS_SOFTWARE=1 VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json QT_QPA_PLATFORM=offscreen WORK="$work" ROOT="$1" TARGET="$2" LOGS="$3" timeout -k 3s 55s "$1/../baby-dragon/scripts/private-bus" bash "$1/scripts/visual-runtime"
-' bash "$root" "$target" "$logs"
+#!/usr/bin/env python3
+"""Use the menu, inspector and repair preview without changing any file."""
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+from PIL import ImageChops
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "bd-testkit"))
+from bd_testkit import run
+
+def test(kit):
+    album = kit.files / "Demo Album"
+    album.mkdir()
+    clean = album / "01 - Clean.mp3"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-t", "1", "-c:a",
+                    "libmp3lame", "-b:a", "192k", "-metadata", "title=Silent fixture", clean], check=True)
+    for name, extra in (("02 - End padding", b"\0" * 64), ("03 - Clean", b""), ("04 - Clean", b""),
+                        ("05 - Junk", b"Synthetic trailing junk")):
+        (album / f"{name}.mp3").write_bytes(clean.read_bytes() + extra)
+    originals = {path: path.read_bytes() for path in album.iterdir()}
+
+    desktop = kit.desktop()
+    desktop.app("bd-mp3diags", album)
+    window, = desktop.windows(1)
+    window.click(700, 450)
+    window.click(700, 650)
+    time.sleep(0.6)
+    differs = lambda a, b, box=None: ImageChops.difference(a.crop(box), b.crop(box)).getbbox()
+    first = window.image("album")
+    for name, x in {"menu": 24, "minimize": window.width - 95, "maximize": window.width - 61, "close": window.width - 27}.items():
+        icon, background = first.crop((x - 9, 12, x + 10, 31)), first.getpixel((x - 10, 11))
+        strong = sum(count for count, color in icon.getcolors(1000)
+                     if max(abs(a - b) for a, b in zip(color, background)) > 24)
+        assert strong >= 8, f"the {name} icon is missing"
+
+    menu = (9, 48, 262, 220)
+    window.click(24, 21)
+    assert differs(first, window.image("menu"), menu), "the menu must open"
+    window.click(window.width - 400, 400)
+    assert not differs(first, window.image("menu-closed"), menu), "the menu must close"
+
+    # The first row has the worst problem. The inspector appears on selection.
+    window.click(280, 87)
+    selected = window.image("selected")
+    assert differs(first, selected), "selecting a file must show it"
+    window.click(24, 21)
+    window.click(159, 88)
+    assert differs(selected, window.image("preview")), "the repair preview must open"
+    window.click(window.width - 31, window.height - 212)
+    inspector = (0, window.height - 235, window.width, window.height - 28)
+    assert not differs(first, window.image("inspector-closed"), inspector), "the inspector must close"
+    assert {path: path.read_bytes() for path in album.iterdir()} == originals, "previews must not write"
+
+
+run(test, {"bd-mp3diags": ["bd-mp3diags"]})
