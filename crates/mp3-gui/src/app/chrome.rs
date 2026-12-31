@@ -3,8 +3,7 @@ use super::Mp3DiagsView;
 use crate::state::FilterMode;
 use bd_gui::{
     ActionAvailability, ButtonVariant, HEADER_HEIGHT, Icon, action_button, card, col, drag_spacer,
-    header_menu_right, header_window_buttons, icon_button, pill, row, section_label,
-    titlebar_shell,
+    header_menu_left, header_window_buttons, icon_button, pill, row, section_label, titlebar_shell,
 };
 use gpui::{Context, Div, IntoElement, Window, div, prelude::*, px};
 
@@ -23,12 +22,6 @@ impl Mp3DiagsView {
             gpui::Decorations::Client { .. }
         );
         titlebar_shell()
-            .child(div().flex_none().px_1().child("MP3 Diags"))
-            .when(wide, |d| {
-                d.child(self.scan_controls(cx).overflow_hidden())
-                    .child(drag_spacer(client).flex_none().w(px(32.)))
-            })
-            .when(!wide, |d| d.child(drag_spacer(client)))
             .child(
                 icon_button("more", Icon::Menu, "Collection actions", self.more_open).on_click(
                     cx.listener(|v, _, _, cx| {
@@ -37,6 +30,12 @@ impl Mp3DiagsView {
                     }),
                 ),
             )
+            .child(div().flex_none().px_1().child("MP3 Diags"))
+            .when(wide, |d| {
+                d.child(self.scan_controls(cx).overflow_hidden())
+                    .child(drag_spacer(client).flex_none().w(px(32.)))
+            })
+            .when(!wide, |d| d.child(drag_spacer(client)))
             .child(header_window_buttons(window, |_, w, _| w.remove_window()))
     }
 
@@ -107,7 +106,7 @@ impl Mp3DiagsView {
             .id("collection-actions")
             .absolute()
             .top(px(HEADER_HEIGHT + 1.))
-            .right(header_menu_right(window))
+            .left(header_menu_left(0))
             .w(px(255.))
             .max_w((window.viewport_size().width - px(120.)).max(px(150.)))
             .max_h((window.viewport_size().height - px(70.)).max(px(100.)))

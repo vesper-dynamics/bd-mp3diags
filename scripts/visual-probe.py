@@ -73,11 +73,11 @@ g={k:float(re.search(rf'"{k}" d (-?[0-9.]+)',info)[1]) for k in ("x","y","width"
 assert g["width"]==state["output_width"]
 offset=(g["x"],g["y"]+g["height"]-state["output_height"])
 geom=state["windows"][0]["geometry"]
-# The standard client header must reserve all four trailing icon positions.
+# The standard header leads with the menu and reserves three trailing controls.
 # Check actual non-background pixels, not merely successful window mapping.
 header=Image.open(first).convert("RGB")
-for name,inset in [("menu",129),("minimize",95),("maximize",61),("close",27)]:
-    x=geom["x"]+geom["width"]-inset
+for name,at in [("menu",24),("minimize",geom["width"]-95),("maximize",geom["width"]-61),("close",geom["width"]-27)]:
+    x=geom["x"]+at
     y=geom["y"]+21
     glyph=header.crop((x-9,y-9,x+10,y+10))
     background=header.getpixel((x-10,y-10))
@@ -86,11 +86,11 @@ print("PASS menu, minimize, maximize and close all visible in the standard heade
 # Open the menu, dismiss on the list, and select a flagged file.
 def click_app(x,y):
     input_click(offset[0]+geom["x"]+x,offset[1]+geom["y"]+y)
-click_app(geom["width"]-129,21)
+click_app(24,21)
 opened=capture("options")
 click_app(geom["width"]-400,400)
 dismissed=capture("dismissed")
-crop=(geom["x"]+geom["width"]-370,geom["y"]+48,geom["x"]+geom["width"]-112,geom["y"]+220)
+crop=(geom["x"]+9,geom["y"]+48,geom["x"]+262,geom["y"]+220)
 def pixels(path):
     return Image.open(path).convert("RGB").crop(crop)
 assert ImageChops.difference(pixels(first),pixels(opened)).getbbox(),"Options menu did not open"
@@ -100,8 +100,8 @@ click_app(280,87)
 selected=capture("selected")
 assert ImageChops.difference(Image.open(first).convert("RGB"),Image.open(selected).convert("RGB")).getbbox(),"No selection changes"
 # Preview visible fixable rows, never Apply.
-click_app(geom["width"]-129,21)
-click_app(geom["width"]-220,88)
+click_app(24,21)
+click_app(159,88)
 preview=capture("preview")
 assert ImageChops.difference(Image.open(selected).convert("RGB"),Image.open(preview).convert("RGB")).getbbox(),"No preview changes"
 # Closing selected-file details also abandons the pending repair review.
