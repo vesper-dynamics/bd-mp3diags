@@ -5,7 +5,10 @@ use bd_gui::{
     ActionAvailability, ButtonVariant, HEADER_HEIGHT, Icon, action_button, card, col, drag_spacer,
     header_menu_left, header_window_buttons, icon_button, pill, row, section_label, titlebar_shell,
 };
-use gpui::{Context, Div, IntoElement, Window, div, prelude::*, px};
+use bd_gui::{
+    prelude::*,
+    ui::{Context, Decorations, Div, IntoElement, Window, div, px},
+};
 
 fn available(ready: bool) -> ActionAvailability {
     if ready {
@@ -17,10 +20,7 @@ fn available(ready: bool) -> ActionAvailability {
 
 impl Mp3DiagsView {
     pub(super) fn chrome(&self, window: &Window, cx: &mut Context<Self>, wide: bool) -> Div {
-        let client = matches!(
-            window.window_decorations(),
-            gpui::Decorations::Client { .. }
-        );
+        let client = matches!(window.window_decorations(), Decorations::Client { .. });
         titlebar_shell()
             .child(
                 icon_button("more", Icon::Menu, "Collection actions", self.more_open).on_click(

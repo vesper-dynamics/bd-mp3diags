@@ -549,7 +549,6 @@ dependencies = [
  "bd-gui",
  "bd-mp3-core",
  "bd-theme",
- "gpui",
 ]
 
 [[package]]

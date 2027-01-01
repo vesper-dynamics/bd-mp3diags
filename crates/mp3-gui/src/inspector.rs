@@ -4,8 +4,11 @@ use crate::app::Mp3DiagsView;
 use crate::state::{format_bytes, format_duration};
 use crate::tooltip::{tip_for_issue, tip_for_segment, tip_view};
 use bd_gui::{ButtonVariant, Icon, Role, button_variant, color, icon_button};
+use bd_gui::{
+    prelude::*,
+    ui::{Context, Div, FontWeight, SharedString, div, px},
+};
 use bd_mp3_core::{CleanOptions, FileReport, SegmentKind, Severity, plan_clean};
-use gpui::{Context, Div, FontWeight, SharedString, div, prelude::*, px};
 
 /// Render the bottom inspector drawer for the currently selected MP3 file.
 pub fn render_inspector(

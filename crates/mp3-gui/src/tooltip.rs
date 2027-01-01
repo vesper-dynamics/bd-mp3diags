@@ -1,8 +1,11 @@
 //! Styled GPUI hover tooltips explaining MP3 structural issues and lossless repairs.
 
 use bd_gui::{Role, color};
+use bd_gui::{
+    prelude::*,
+    ui::{AnyView, App, Context, FontWeight, Render, Window, div, px},
+};
 use bd_mp3_core::{IssueKind, SegmentKind};
-use gpui::{AnyView, App, Context, FontWeight, Window, div, prelude::*, px};
 
 /// Static tooltip copy describing an issue category or segment type.
 #[derive(Debug, Clone, Copy)]
@@ -18,7 +21,7 @@ pub struct TipCopy {
 /// Styled GPUI tooltip view.
 pub struct TipView(pub TipCopy);
 
-impl gpui::Render for TipView {
+impl Render for TipView {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .max_w(px(340.))

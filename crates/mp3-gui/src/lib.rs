@@ -6,18 +6,18 @@ pub mod inspector;
 pub mod state;
 pub mod tooltip;
 
-use gpui::{App, AppContext};
+use bd_gui::ui::{App, AppContext};
 use std::path::PathBuf;
 
 /// Launch the `bd-mp3diags` GPUI desktop window, optionally scanning `initial_dir` on startup.
 pub fn run(initial_dir: Option<PathBuf>) {
     bd_gui::application().run(move |cx: &mut App| {
         cx.on_window_closed(|cx, _| cx.quit()).detach();
-        bd_gui::start_theme_sync(cx, bd_gui::DesktopTheme::Vesper, None);
+        bd_gui::start_theme_sync(cx);
         let mut options = bd_gui::AppWindowSpec::standard("org.babydragon.mp3diags")
             .expect("valid app ID")
             .options(cx, None);
-        options.window_background = gpui::WindowBackgroundAppearance::Transparent;
+        bd_gui::apply_transparent_background(&mut options);
         let dir = initial_dir.clone();
         let opened = cx.open_window(options, move |window, cx| {
             window.set_window_title("MP3 Diags");

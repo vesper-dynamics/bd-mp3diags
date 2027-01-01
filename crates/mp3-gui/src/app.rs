@@ -6,12 +6,14 @@ use crate::state::{AppState, format_bytes};
 use bd_gui::{
     ActionAvailability, ButtonVariant, Role, TextField, action_button, button_variant, color,
     keyboard_group,
+    prelude::*,
+    ui::{
+        Context, Decorations, Entity, FocusHandle, Focusable, KeyDownEvent, MouseButton,
+        PathPromptOptions, Render, SharedString, UniformListScrollHandle, Window, deferred, div,
+        px,
+    },
 };
 use bd_mp3_core::{ScanEvent, ScanHandle, clean_paths_parallel, scan_file, spawn_directory_scan};
-use gpui::{
-    Context, Entity, FocusHandle, Focusable, KeyDownEvent, PathPromptOptions, SharedString,
-    UniformListScrollHandle, Window, div, prelude::*, px,
-};
 use std::path::PathBuf;
 use std::sync::mpsc;
 use std::time::Duration;
@@ -339,15 +341,13 @@ impl Mp3DiagsView {
     }
 }
 
-impl gpui::Render for Mp3DiagsView {
+impl Render for Mp3DiagsView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let visible_count = self.state.visible.len();
         let busy = self.state.scanning || self.state.cleaning;
         let wide = window.viewport_size().width >= bd_gui::scale_font(px(1160.));
-        let floating = matches!(
-            window.window_decorations(),
-            gpui::Decorations::Client { .. }
-        ) && !window.is_maximized()
+        let floating = matches!(window.window_decorations(), Decorations::Client { .. })
+            && !window.is_maximized()
             && !window.is_fullscreen();
 
         keyboard_group(div().relative())
@@ -373,7 +373,7 @@ impl gpui::Render for Mp3DiagsView {
                 )
             })
             .when(self.more_open, |d| {
-                d.child(gpui::deferred(
+                d.child(deferred(
                     div()
                         .absolute()
                         .left_0()
@@ -382,7 +382,7 @@ impl gpui::Render for Mp3DiagsView {
                         .bottom_0()
                         .occlude()
                         .on_mouse_down(
-                            gpui::MouseButton::Left,
+                            MouseButton::Left,
                             cx.listener(|v, _, w, cx| {
                                 v.more_open = false;
                                 v.focus.focus(w, cx);
@@ -390,7 +390,7 @@ impl gpui::Render for Mp3DiagsView {
                             }),
                         ),
                 ))
-                .child(gpui::deferred(self.more(window, cx)).with_priority(1))
+                .child(deferred(self.more(window, cx)).with_priority(1))
             })
             .when_some(self.state.pending_repair.as_ref(), |d, pending| {
                 d.child(

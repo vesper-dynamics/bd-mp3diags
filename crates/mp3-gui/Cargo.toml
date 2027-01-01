@@ -10,7 +10,6 @@ description = "Native GPUI spreadsheet desktop app for scanning and losslessly c
 bd-gui.workspace = true
 bd-mp3-core.workspace = true
 bd-theme.workspace = true
-gpui.workspace = true
 
 [lints]
 workspace = true

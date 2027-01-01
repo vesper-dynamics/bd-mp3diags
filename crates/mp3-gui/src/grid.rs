@@ -5,12 +5,15 @@ use crate::state::{SortColumn, SortDir, format_bytes, format_duration, row_statu
 use crate::tooltip::{
     TIP_AUDIO, TIP_JUNK, TIP_NULL, TIP_TAGS, TIP_TRUNC, TIP_VBR, TipCopy, tip_view,
 };
-use bd_gui::{Role, color};
-use bd_mp3_core::{FileRow, IssueFlags};
-use gpui::{
-    Context, Div, FontWeight, SharedString, UniformListScrollHandle, div, prelude::*, px,
-    uniform_list,
+use bd_gui::{
+    Role, color,
+    prelude::*,
+    ui::{
+        Context, Div, FontWeight, SharedString, Stateful, UniformListScrollHandle, div, px,
+        uniform_list,
+    },
 };
+use bd_mp3_core::{FileRow, IssueFlags};
 
 /// Render the spreadsheet header row with clickable sort columns.
 pub fn render_header(
@@ -123,7 +126,7 @@ pub fn render_grid(
     .size_full()
 }
 
-fn render_row(vis_idx: usize, row: &FileRow, selected: bool, striped: bool) -> gpui::Stateful<Div> {
+fn render_row(vis_idx: usize, row: &FileRow, selected: bool, striped: bool) -> Stateful<Div> {
     let status = row_status_label(row);
     let status_color = match status {
         "OK" | "CLEANED" => color(Role::Success),
@@ -284,7 +287,7 @@ fn flag_cell(
     is_error: bool,
     width: f32,
     tip: TipCopy,
-) -> gpui::Stateful<Div> {
+) -> Stateful<Div> {
     let (glyph, ink) = if !present {
         ("·", color(Role::Muted))
     } else if is_error {
@@ -310,7 +313,7 @@ fn fixed_header_cell(
     label: &'static str,
     width: f32,
     tip: TipCopy,
-) -> gpui::Stateful<Div> {
+) -> Stateful<Div> {
     div()
         .id(id)
         .w(px(width))
@@ -328,7 +331,7 @@ fn sort_header_cell(
     width: f32,
     col: SortColumn,
     cx: &mut Context<Mp3DiagsView>,
-) -> gpui::Stateful<Div> {
+) -> Stateful<Div> {
     div()
         .id(id)
         .w(px(width))
