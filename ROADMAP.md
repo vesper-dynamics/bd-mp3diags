@@ -1,6 +1,6 @@
 # Roadmap
 
-## Completed in `0.5.0-dev`
+## Completed in `0.5.0`
 
 - Pure-Rust binary MP3 segment scanner (`NullStream`, `UnknownStream`, `TruncatedFrame`, `Xing`/`Info`/`VBRI`, `Id3v2`, `Id3v1`, `ApeV2`, `Lyrics3`).
 - Lossless atomic cleaner with dry-run planning, optional `.bak` backups, and `Xing` VBR header synthesis.

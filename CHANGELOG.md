@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.5.0-dev
+## 0.5.0
 
 - Fix a GPUI startup panic on client-decorated Wayland windows by using the shared close-button hover style once. Verified with a native window capture on an isolated nested compositor.
 

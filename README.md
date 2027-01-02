@@ -6,7 +6,7 @@
 
 A Rust MP3 structural scanner and lossless cleaner with a native GPUI collection view and headless CLI, part of the [Baby Dragon suite](https://github.com/vesper-dynamics/baby-dragon).
 
-`0.5.0-dev` · Linux (Wayland & X11) · Rust / GPUI · [MIT](LICENSE)
+`0.5.0` · Linux (Wayland & X11) · Rust / GPUI · [MIT](LICENSE)
 
 [Diagnostics](#what-it-detects-and-can-repair) · [Safety](#explicit-writes-only) · [Build and run](#build-and-run) · [CLI examples](#cli-examples) · [Development](#development)
 
