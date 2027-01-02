@@ -10,10 +10,11 @@ use std::path::PathBuf;
 
 /// Launch the `bd-mp3diags` GPUI desktop window, optionally scanning `initial_dir` on startup.
 pub fn run(initial_dir: Option<PathBuf>) {
-    bd_gui::run_standard_window(
-        "org.babydragon.mp3diags",
-        "MP3 Diags",
-        true,
-        move |window, cx| app::Mp3DiagsView::new(initial_dir, window, cx),
-    );
+    let spec = bd_gui::AppWindowSpec::standard("org.babydragon.mp3diags")
+        .expect("valid application ID")
+        .with_title("MP3 Diags")
+        .with_transparent(true);
+    bd_gui::RuntimeApp::new().run_window(spec, move |window, cx| {
+        app::Mp3DiagsView::new(initial_dir, window, cx)
+    });
 }

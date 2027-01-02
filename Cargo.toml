@@ -14,7 +14,7 @@ publish = false
 
 [workspace.dependencies]
 bd-mp3-core = { version = "^0.5.0", path = "crates/mp3-core" }
-bd-gui = { version = "^0.5.0", path = "../bd-gui" }
+bd-gui = { version = "^0.6.0", path = "../bd-gui" }
 bd-theme = { version = "^0.5.0", path = "../bd-theme" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

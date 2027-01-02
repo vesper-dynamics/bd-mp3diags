@@ -3,7 +3,7 @@
 use crate::app::Mp3DiagsView;
 use crate::state::{format_bytes, format_duration};
 use crate::tooltip::{tip_for_issue, tip_for_segment, tip_view};
-use bd_gui::{ButtonVariant, Icon, Role, button_variant, color, icon_button};
+use bd_gui::{ButtonVariant, Icon, Role, button, color, icon_button};
 use bd_gui::{
     prelude::*,
     ui::{Context, Div, FontWeight, SharedString, div, px},
@@ -92,7 +92,7 @@ pub fn render_inspector(
                         .gap_2()
                         .when(strip_plan.will_modify && !busy, |d| {
                             d.child(
-                                button_variant(
+                                button(
                                     "strip-tags",
                                     "Preview Strip Tags",
                                     ButtonVariant::Secondary,
@@ -104,7 +104,7 @@ pub fn render_inspector(
                         })
                         .when(plan.will_modify && !busy, |d| {
                             d.child(
-                                button_variant(
+                                button(
                                     "clean-selected",
                                     format!(
                                         "Preview Repair (-{})",

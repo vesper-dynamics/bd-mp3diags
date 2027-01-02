@@ -4,13 +4,12 @@ use crate::grid::{render_grid, render_header};
 use crate::inspector::render_inspector;
 use crate::state::{AppState, format_bytes};
 use bd_gui::{
-    ActionAvailability, ButtonVariant, Role, TextField, action_button, button_variant, color,
+    ActionAvailability, ButtonVariant, Role, TextField, action_button, button, color,
     keyboard_group,
     prelude::*,
     ui::{
-        Context, Decorations, Entity, FocusHandle, Focusable, KeyDownEvent, MouseButton,
-        PathPromptOptions, Render, SharedString, UniformListScrollHandle, Window, deferred, div,
-        px,
+        Context, Entity, FocusHandle, Focusable, KeyDownEvent, MouseButton, PathPromptOptions,
+        Render, SharedString, UniformListScrollHandle, Window, deferred, div, px,
     },
 };
 use bd_mp3_core::{ScanEvent, ScanHandle, clean_paths_parallel, scan_file, spawn_directory_scan};
@@ -42,7 +41,7 @@ impl Mp3DiagsView {
             .map(|p| p.display().to_string())
             .unwrap_or_default();
         let path_field = cx.new(|cx| {
-            TextField::new(
+            TextField::try_new(
                 "Music folder",
                 "Enter music folder path…",
                 requested.clone(),
@@ -50,12 +49,12 @@ impl Mp3DiagsView {
                 cx,
             )
             .unwrap_or_else(|_| {
-                TextField::new("Music folder", "Enter music folder path…", "", 8192, cx)
+                TextField::try_new("Music folder", "Enter music folder path…", "", 8192, cx)
                     .expect("empty valid")
             })
         });
         let search_field = cx.new(|cx| {
-            TextField::new("Filter files", "Filter files…", "", 4096, cx).expect("empty valid")
+            TextField::try_new("Filter files", "Filter files…", "", 4096, cx).expect("empty valid")
         });
         cx.observe(&path_field, |this, _, cx| {
             this.state.pending_repair = None;
@@ -346,7 +345,7 @@ impl Render for Mp3DiagsView {
         let visible_count = self.state.visible.len();
         let busy = self.state.scanning || self.state.cleaning;
         let wide = window.viewport_size().width >= bd_gui::scale_font(px(1160.));
-        let floating = matches!(window.window_decorations(), Decorations::Client { .. })
+        let floating = bd_gui::is_client_decorated(window)
             && !window.is_maximized()
             && !window.is_fullscreen();
 
@@ -418,11 +417,12 @@ impl Render for Mp3DiagsView {
                             cx.listener(|this, _, _, cx| this.apply_repair(cx)),
                         ))
                         .child(
-                            button_variant("cancel-prepared", "Cancel", ButtonVariant::Secondary)
-                                .on_click(cx.listener(|this, _, _, cx| {
+                            button("cancel-prepared", "Cancel", ButtonVariant::Secondary).on_click(
+                                cx.listener(|this, _, _, cx| {
                                     this.state.pending_repair = None;
                                     cx.notify();
-                                })),
+                                }),
+                            ),
                         ),
                 )
             })
